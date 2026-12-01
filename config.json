@@ -1,0 +1,13 @@
+{
+  "deploy": {
+    "provider": "github-pages",
+    "repo": "vetterh1/mayear",
+    "branch": "main",
+    "basePath": "/"
+  },
+  "site": {
+    "title": "MAYEAR",
+    "defaultYear": 2026,
+    "labelDisplay": { "tl": "Toast L", "tc": "Toast C" }
+  }
+}

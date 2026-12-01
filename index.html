@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MAYEAR · 2026</title>
+  <meta name="description" content="Vue annuelle d'activités personnelles — événements notés et périodes.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%236366F1'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <h1 id="site-title">MAYEAR</h1>
+      <span id="year-label" class="year-label">2026</span>
+    </div>
+    <p id="counters" class="counters" aria-live="polite"></p>
+    <div class="header-controls">
+      <nav id="year-tabs" class="year-tabs" aria-label="Choisir une année"></nav>
+      <div class="theme-switch" role="group" aria-label="Thème d'affichage">
+        <button type="button" data-theme-value="light" title="Jour" aria-pressed="false">☀</button>
+        <button type="button" data-theme-value="system" title="Système" aria-pressed="true">◐</button>
+        <button type="button" data-theme-value="dark" title="Nuit" aria-pressed="false">☾</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="state-loading" class="state" aria-busy="true">
+      <div id="skeleton" class="skeleton"></div>
+    </section>
+
+    <section id="state-error" class="state" hidden>
+      <p>⚠ <code>data.json</code> introuvable ou illisible — le fichier doit être publié avec le site.</p>
+      <p class="detail"><code id="error-detail"></code></p>
+      <button id="btn-retry" type="button">Réessayer</button>
+    </section>
+
+    <section id="state-empty" class="state" hidden>
+      <p><strong id="empty-year"></strong></p>
+      <p>Aucune donnée pour l'instant.</p>
+    </section>
+
+    <section id="year-view" hidden>
+      <div id="months" class="months"></div>
+    </section>
+  </main>
+
+  <footer class="legend" aria-label="Légende">
+    <span class="item"><span class="cell demo"></span> jour vide</span>
+    <span class="item"><span class="cell demo"><span class="dot note-1"></span></span> note *</span>
+    <span class="item"><span class="cell demo"><span class="dot note-2"></span></span> note ** (défaut)</span>
+    <span class="item"><span class="cell demo"><span class="dot note-3"></span></span> note ***</span>
+    <span class="item"><span class="cell demo in-period"></span> période</span>
+    <span class="item"><span class="cell demo in-period"><span class="dot note-2"></span></span> superposé</span>
+    <span class="item"><span class="badge demo-badge">tl</span> label</span>
+  </footer>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
