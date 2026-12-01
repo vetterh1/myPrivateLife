@@ -1,295 +1,379 @@
-/* MAYEAR — vue annuelle d'activités (itération 1).
-   100 % statique : lit config.json + data.json, aucun build, aucun framework. */
+/* ============================================================
+   MAYEAR v2 — application (module ES)
+   ============================================================ */
 
-const MONTHS = [
-  { short: 'JANV.', name: 'janvier' },
-  { short: 'FÉVR.', name: 'février' },
-  { short: 'MARS', name: 'mars' },
-  { short: 'AVR.', name: 'avril' },
-  { short: 'MAI', name: 'mai' },
-  { short: 'JUIN', name: 'juin' },
-  { short: 'JUIL.', name: 'juillet' },
-  { short: 'AOÛT', name: 'août' },
-  { short: 'SEPT.', name: 'septembre' },
-  { short: 'OCT.', name: 'octobre' },
-  { short: 'NOV.', name: 'novembre' },
-  { short: 'DÉC.', name: 'décembre' },
+const DENSITIES = ['ultra', 'compact', 'medium'];
+
+const LABEL_ICON = { tl: 'Poing levé — présent la journée', tc: 'Main ouverte — astreinte', n1: 'Note 1 sur 3', n2: 'Note 2 sur 3', n3: 'Note 3 sur 3' };
+
+const PALETTES = [
+  { name: 'Indigo (v1)', a: { light: '#6366F1', dark: '#818CF8' }, b: { light: '#F59E0B', dark: '#FBBF24' } },
+  { name: 'Émeraude', a: { light: '#059669', dark: '#34D399' }, b: { light: '#EA580C', dark: '#FB923C' } },
+  { name: 'Rose', a: { light: '#DB2777', dark: '#F472B6' }, b: { light: '#0D9488', dark: '#2DD4BF' } },
+  { name: 'Ciel', a: { light: '#0284C7', dark: '#38BDF8' }, b: { light: '#CA8A04', dark: '#FACC15' } },
+  { name: 'Violet', a: { light: '#7C3AED', dark: '#A78BFA' }, b: { light: '#DC2626', dark: '#F87171' } },
+  { name: 'Orange', a: { light: '#EA580C', dark: '#FB923C' }, b: { light: '#1D4ED8', dark: '#60A5FA' } },
+  { name: 'Teal', a: { light: '#0F766E', dark: '#2DD4BF' }, b: { light: '#BE185D', dark: '#F472B6' } },
+  { name: 'Ambre', a: { light: '#B45309', dark: '#FBBF24' }, b: { light: '#312E81', dark: '#818CF8' } },
+  { name: 'Lime', a: { light: '#65A30D', dark: '#BEF264' }, b: { light: '#9F1239', dark: '#FB7185' } },
+  { name: 'Nuit', a: { light: '#1E40AF', dark: '#60A5FA' }, b: { light: '#A16207', dark: '#FDE047' } }
 ];
+
+const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
 const state = {
   config: null,
-  data: null,
+  data: {},
+  years: [],
   year: null,
-  periodByDate: {},
-  theme: 'system',
-  tooltipTimer: 0,
-  tooltipCell: null,
+  density: 'compact',
+  palette: 0,
+  theme: 'system'
 };
 
-try { state.theme = localStorage.getItem('mayear-theme') || 'system'; } catch (e) { /* stockage indisponible */ }
-
-const els = {};
-for (const id of ['site-title', 'year-label', 'counters', 'year-tabs', 'months', 'year-view',
-  'state-loading', 'state-error', 'state-empty', 'error-detail', 'btn-retry', 'empty-year',
-  'tooltip', 'skeleton']) {
-  els[id] = document.getElementById(id);
-}
-
-const pad = (n) => String(n).padStart(2, '0');
-const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const dateFr = (y, m, d) => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(y, m - 1, d));
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 /* ---------- chargement ---------- */
 
 async function loadJson(url) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} pour ${url}`);
   return res.json();
 }
 
-function showState(name) {
-  for (const key of ['loading', 'error', 'empty']) els[`state-${key}`].hidden = key !== name;
-  els['year-view'].hidden = name !== null;
+/* ---------- icônes SVG inline ---------- */
+
+function iconSvg(id, cls = '') {
+  return `<svg class="icon${cls ? ' ' + cls : ''}" aria-hidden="true" focusable="false"><use href="#${id}"/></svg>`;
 }
 
+/* ---------- états d'affichage ---------- */
+
+function showSkeleton(on) {
+  const s = $('#skeleton');
+  if (s) s.hidden = !on;
+}
+
+function showError(err) {
+  showSkeleton(false);
+  const e = $('#state-error');
+  if (e) {
+    e.hidden = false;
+    e.textContent = `Erreur de chargement : ${err.message}`;
+  }
+}
+
+function showEmpty(on) {
+  const e = $('#state-empty');
+  if (e) e.hidden = !on;
+}
+
+/* ---------- thème ---------- */
+
+function resolveTheme(t) {
+  if (t === 'dark') return 'dark';
+  if (t === 'light') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function applyTheme(t) {
+  state.theme = t;
+  localStorage.setItem('mayear-theme', t);
+  document.documentElement.setAttribute('data-theme', resolveTheme(t));
+  $$('[data-theme-value]').forEach((b) => {
+    b.setAttribute('aria-pressed', b.getAttribute('data-theme-value') === t ? 'true' : 'false');
+  });
+  applyPalette(state.palette); // rafraîchit les accents clair/sombre
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('mayear-theme') || 'system';
+  applyTheme(['light', 'system', 'dark'].includes(saved) ? saved : 'system');
+  $$('[data-theme-value]').forEach((b) => {
+    b.addEventListener('click', () => applyTheme(b.getAttribute('data-theme-value')));
+  });
+}
+
+/* ---------- densité ---------- */
+
+function applyDensity(d) {
+  if (!DENSITIES.includes(d)) d = 'compact';
+  state.density = d;
+  const main = $('main');
+  if (main) main.setAttribute('data-density', d);
+  localStorage.setItem('mayear-density', d);
+  $$('[data-density-value]').forEach((b) => {
+    b.setAttribute('aria-pressed', b.getAttribute('data-density-value') === d ? 'true' : 'false');
+  });
+}
+
+function initDensity() {
+  applyDensity(localStorage.getItem('mayear-density') || 'compact');
+  $$('[data-density-value]').forEach((b) => {
+    b.addEventListener('click', () => applyDensity(b.getAttribute('data-density-value')));
+  });
+}
+
+/* ---------- palettes ---------- */
+
+function applyPalette(i) {
+  const idx = Math.min(Math.max(Number(i) || 0, 0), PALETTES.length - 1);
+  state.palette = idx;
+  const p = PALETTES[idx];
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const style = document.documentElement.style;
+  style.setProperty('--accent-a', dark ? p.a.dark : p.a.light);
+  style.setProperty('--accent-b', dark ? p.b.dark : p.b.light);
+  localStorage.setItem('mayear-palette', String(idx));
+  $$('#palette-list [role="option"]').forEach((opt, k) => {
+    opt.setAttribute('aria-selected', k === idx ? 'true' : 'false');
+  });
+  const label = $('#palette-label');
+  if (label) label.textContent = p.name;
+}
+
+function buildPaletteList() {
+  const list = $('#palette-list');
+  if (!list) return;
+  PALETTES.forEach((p, i) => {
+    const opt = document.createElement('button');
+    opt.setAttribute('type', 'button');
+    opt.setAttribute('role', 'option');
+    opt.setAttribute('aria-selected', i === state.palette ? 'true' : 'false');
+    opt.innerHTML = `<span class="swatch" style="background:${p.a.light}"></span><span class="swatch" style="background:${p.b.light}"></span>${p.name}`;
+    opt.addEventListener('click', () => {
+      applyPalette(i);
+      list.hidden = true;
+    });
+    list.appendChild(opt);
+  });
+  list.addEventListener('keydown', (e) => {
+    const opts = Array.from(list.querySelectorAll('[role="option"]'));
+    const cur = opts.findIndex((o) => o.getAttribute('aria-selected') === 'true');
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      opts[(cur + 1 + opts.length) % opts.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      opts[(cur - 1 + opts.length) % opts.length].focus();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const active = document.activeElement;
+      if (active && active.getAttribute('role') === 'option') {
+        applyPalette(opts.indexOf(active));
+        list.hidden = true;
+      }
+    } else if (e.key === 'Escape') {
+      list.hidden = true;
+      const btn = $('#palette-btn');
+      if (btn) btn.focus();
+    }
+  });
+}
+
+function initPalette() {
+  const btn = $('#palette-btn');
+  const list = $('#palette-list');
+  if (btn && list) {
+    btn.addEventListener('click', () => {
+      list.hidden = !list.hidden;
+    });
+  }
+  applyPalette(Number(localStorage.getItem('mayear-palette')) || 0);
+  buildPaletteList();
+}
+
+/* ---------- statistiques ---------- */
+
+function computeStats(year) {
+  const yearData = state.data[year] || {};
+  const events = yearData.events || {};
+  const notes = { 1: 0, 2: 0, 3: 0 };
+  const perMonth = new Array(12).fill(0);
+  for (const key of Object.keys(events)) {
+    const ev = events[key];
+    if (notes[ev.note] !== undefined) notes[ev.note] += 1;
+    const m = Number(String(key).slice(0, 2)) - 1;
+    if (m >= 0 && m < 12) perMonth[m] += 1;
+  }
+  let best = 0;
+  for (let i = 1; i < 12; i++) {
+    if (perMonth[i] > perMonth[best]) best = i; // ex-aequo : premier mois conservé
+  }
+  return {
+    total: Object.keys(events).length,
+    notes,
+    perMonth,
+    bestMonth: best + 1,
+    periods: (yearData.periods || []).length
+  };
+}
+
+function renderStats(year) {
+  const el = $('#stats');
+  if (!el) return;
+  const s = computeStats(year);
+  el.innerHTML = [
+    `<span class="stat">${iconSvg('star')} <strong>${s.total}</strong> événements</span>`,
+    `<span class="stat">${iconSvg('i-n1')} ${s.notes[1]}</span>`,
+    `<span class="stat">${iconSvg('i-n2')} ${s.notes[2]}</span>`,
+    `<span class="stat">${iconSvg('i-n3')} ${s.notes[3]}</span>`,
+    `<span class="stat"><strong>${s.periods}</strong> périodes</span>`,
+    `<span class="stat">Mois le plus chargé : <strong>${MONTHS_SHORT[s.bestMonth - 1]}</strong> (${s.perMonth[s.bestMonth - 1]})</span>`
+  ].join('');
+}
+
+/* ---------- année / calendrier ---------- */
+
+function eventsFor(year) {
+  return (state.data[year] && state.data[year].events) || {};
+}
+
+function periodDaysFor(year) {
+  const days = new Set();
+  const periods = (state.data[year] && state.data[year].periods) || [];
+  for (const p of periods) {
+    try {
+      const [sm, sd] = String(p.start).split('-').map(Number);
+      const [em, ed] = String(p.end).split('-').map(Number);
+      const cur = new Date(year, sm - 1, sd);
+      const end = new Date(year, em - 1, ed);
+      while (cur <= end) {
+        const key = `${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`;
+        days.add(key);
+        cur.setDate(cur.getDate() + 1);
+      }
+    } catch (_) { /* période ignorée si mal formée */ }
+  }
+  return days;
+}
+
+function renderTabs() {
+  const wrap = $('#year-tabs');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  for (const y of state.years) {
+    const b = document.createElement('button');
+    b.setAttribute('type', 'button');
+    b.setAttribute('aria-selected', String(y) === String(state.year) ? 'true' : 'false');
+    b.textContent = String(y);
+    b.addEventListener('click', () => selectYear(Number(y)));
+    wrap.appendChild(b);
+  }
+}
+
+function renderYear() {
+  const view = $('#year-view');
+  if (!view || !state.year) return;
+  view.innerHTML = '';
+  const year = state.year;
+  const events = eventsFor(year);
+  const periodDays = periodDaysFor(year);
+  for (let m = 0; m < 12; m++) {
+    const monthEl = document.createElement('section');
+    monthEl.setAttribute('class', 'month');
+    const h = document.createElement('h3');
+    h.textContent = MONTHS[m];
+    monthEl.appendChild(h);
+    const grid = document.createElement('div');
+    grid.setAttribute('class', 'days');
+    const daysInMonth = new Date(year, m + 1, 0).getDate();
+    for (let d = 1; d <= daysInMonth; d++) {
+      const key = `${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const cell = document.createElement('div');
+      cell.setAttribute('class', 'cell');
+      cell.setAttribute('data-key', key);
+      const ev = events[key];
+      if (ev) {
+        cell.classList.add('n' + ev.note);
+        if (ev.type === 'tl') cell.classList.add('tl');
+        if (ev.type === 'tc') cell.classList.add('tc');
+        cell.innerHTML = iconSvg('i-n' + ev.note);
+        cell.setAttribute('aria-label', `${key} : note ${ev.note} sur 3 — ${LABEL_ICON['n' + ev.note] || ''}`);
+        if (ev.type && LABEL_ICON[ev.type]) {
+          cell.setAttribute('aria-label', `${cell.getAttribute('aria-label')} — ${LABEL_ICON[ev.type]}`);
+        }
+      }
+      if (periodDays.has(key)) cell.classList.add('in-period');
+      grid.appendChild(cell);
+    }
+    monthEl.appendChild(grid);
+    view.appendChild(monthEl);
+  }
+  renderCounters();
+}
+
+function renderCounters() {
+  const wrap = $('#counters');
+  if (!wrap || !state.year) return;
+  const s = computeStats(state.year);
+  wrap.innerHTML = [1, 2, 3]
+    .map((n) => `<span class="counter">${iconSvg('i-n' + n)}<span>${s.notes[n] || 0}</span></span>`)
+    .join('');
+}
+
+function selectYear(year) {
+  state.year = year;
+  localStorage.setItem('annee', String(year));
+  renderTabs();
+  renderYear();
+  renderStats(year);
+}
+
+/* ---------- infobulle ---------- */
+
+function bindTooltip() {
+  const tip = $('#tooltip');
+  const view = $('#year-view');
+  if (!tip || !view) return;
+  view.addEventListener('mouseover', (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell || !cell.getAttribute('data-key')) {
+      tip.hidden = true;
+      return;
+    }
+    const ev = eventsFor(state.year)[cell.getAttribute('data-key')];
+    if (!ev) {
+      tip.hidden = true;
+      return;
+    }
+    tip.textContent = `${cell.getAttribute('data-key')} — note ${ev.note} sur 3`;
+    tip.hidden = false;
+  });
+  view.addEventListener('mouseleave', () => {
+    tip.hidden = true;
+  });
+}
+
+/* ---------- init ---------- */
+
 async function init() {
-  showState('loading');
-  buildSkeleton();
+  showSkeleton(true);
   try {
     const [config, data] = await Promise.all([loadJson('config.json'), loadJson('data.json')]);
     state.config = config;
     state.data = data;
-    els['site-title'].textContent = (config.site && config.site.title) || 'MAYEAR';
-    buildYearTabs();
-    selectYear(pickYear(), false);
+    state.years = Object.keys(data).sort();
+    if (!state.years.length) {
+      showEmpty(true);
+      showSkeleton(false);
+      return;
+    }
+    const savedYear = Number(localStorage.getItem('annee'));
+    state.year = state.years.map(Number).includes(savedYear)
+      ? savedYear
+      : Number(state.years[state.years.length - 1]);
+    initTheme();
+    initDensity();
+    initPalette();
+    bindTooltip();
+    selectYear(state.year);
+    showSkeleton(false);
   } catch (err) {
-    els['error-detail'].textContent = String((err && err.message) || err);
-    showState('error');
+    showError(err);
   }
 }
 
-/* ---------- années ---------- */
-
-function availableYears() { return Object.keys(state.data).sort(); }
-
-function pickYear() {
-  const asked = new URLSearchParams(location.search).get('annee');
-  const years = availableYears();
-  if (asked && state.data[asked]) return asked;
-  const def = String((state.config.site && state.config.site.defaultYear) || '');
-  if (def && state.data[def]) return def;
-  return years[0];
-}
-
-function buildYearTabs() {
-  els['year-tabs'].textContent = '';
-  for (const y of availableYears()) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = y;
-    b.dataset.year = y;
-    b.addEventListener('click', () => selectYear(y, true));
-    els['year-tabs'].appendChild(b);
-  }
-}
-
-function selectYear(year, updateUrl) {
-  state.year = year;
-  if (updateUrl) history.replaceState(null, '', `?annee=${year}`);
-  renderYear(year);
-}
-
-/* ---------- rendu ---------- */
-
-function renderYear(year) {
-  const yd = state.data[year];
-  els['year-label'].textContent = year;
-  if (!yd) { // année demandée mais absente du JSON (ex. ?annee=2027)
-    els['empty-year'].textContent = year;
-    els.counters.textContent = '';
-    showState('empty');
-    return;
-  }
-  showState(null);
-  const events = yd.events || {};
-  const periods = yd.periods || [];
-  const labelDisplay = yd.labelDisplay || (state.config.site && state.config.site.labelDisplay) || {};
-  els.counters.textContent = `${Object.keys(events).length} événements · ${periods.length} périodes`;
-
-  for (const b of els['year-tabs'].children) b.classList.toggle('active', b.dataset.year === year);
-
-  // carte date ISO -> commentaires de période (bornes incluses)
-  const pmap = {};
-  for (const p of periods) {
-    let d = new Date(`${p.start}T00:00:00`);
-    const end = new Date(`${p.end}T00:00:00`);
-    while (d <= end) {
-      const key = isoDate(d);
-      (pmap[key] = pmap[key] || []).push(p.comment);
-      d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-    }
-  }
-  state.periodByDate = pmap;
-
-  // 12 blocs-mois, jours réels du mois (aucune cellule vide)
-  els.months.textContent = '';
-  const y = Number(year);
-  MONTHS.forEach((mo, mi) => {
-    const block = document.createElement('section');
-    block.className = 'month';
-    const lab = document.createElement('h2');
-    lab.className = 'month-label';
-    lab.textContent = mo.short;
-    lab.title = mo.name;
-    const days = document.createElement('div');
-    days.className = 'days';
-    const nbDays = new Date(y, mi + 1, 0).getDate();
-    for (let day = 1; day <= nbDays; day++) {
-      const key = `${year}-${pad(mi + 1)}-${pad(day)}`;
-      days.appendChild(buildCell(key, day, events[key.slice(5)], pmap[key], labelDisplay));
-    }
-    block.append(lab, days);
-    els.months.appendChild(block);
-  });
-}
-
-function displayLabel(lb, labelDisplay) { return labelDisplay[lb] || lb; }
-
-function buildCell(dateKey, day, ev, periodComments, labelDisplay) {
-  const cell = document.createElement('div');
-  cell.className = 'cell';
-  cell.dataset.date = dateKey;
-  cell.tabIndex = 0;
-  cell.setAttribute('role', 'img');
-  const d = document.createElement('span');
-  d.className = 'd';
-  d.textContent = day;
-  cell.appendChild(d);
-  if (periodComments && periodComments.length) cell.classList.add('in-period'); // couche fond
-  if (ev) { // couche premier plan
-    cell.classList.add('has-event');
-    const dot = document.createElement('span');
-    dot.className = `dot note-${ev.note}`;
-    cell.appendChild(dot);
-    if (ev.labels && ev.labels.length) {
-      const badge = document.createElement('span');
-      badge.className = 'badge';
-      badge.textContent = ev.labels.join(' '); // libellé complet dans le tooltip
-      cell.appendChild(badge);
-    }
-  }
-  const [y, m, dd] = dateKey.split('-').map(Number);
-  const parts = [cap(dateFr(y, m, dd))];
-  if (ev) {
-    parts.push(`note ${ev.note}/3`);
-    if (ev.labels && ev.labels.length) parts.push(`labels : ${ev.labels.map((l) => displayLabel(l, labelDisplay)).join(', ')}`);
-  } else {
-    parts.push('aucun événement');
-  }
-  if (periodComments && periodComments.length) parts.push(`période : ${periodComments.join(', ')}`);
-  cell.setAttribute('aria-label', parts.join(', '));
-  return cell;
-}
-
-/* ---------- skeleton ---------- */
-
-function buildSkeleton() {
-  const sk = els.skeleton;
-  sk.textContent = '';
-  for (let m = 0; m < 12; m++) {
-    const row = document.createElement('div');
-    row.className = 'month';
-    const bar = document.createElement('div');
-    bar.className = 'bar month-bar';
-    const days = document.createElement('div');
-    days.className = 'days';
-    const n = new Date(2026, m + 1, 0).getDate();
-    for (let i = 0; i < n; i++) {
-      const c = document.createElement('div');
-      c.className = 'cell skel-cell';
-      days.appendChild(c);
-    }
-    row.append(bar, days);
-    sk.appendChild(row);
-  }
-}
-
-/* ---------- tooltip (hover / focus clavier / tap mobile 3 s) ---------- */
-
-function showTooltip(cell) {
-  const dateKey = cell.dataset.date;
-  const [y, m, d] = dateKey.split('-').map(Number);
-  const yd = state.data[state.year];
-  const ev = (yd.events || {})[dateKey.slice(5)];
-  const labelDisplay = yd.labelDisplay || (state.config.site && state.config.site.labelDisplay) || {};
-  const periods = state.periodByDate[dateKey] || [];
-  const lines = [`<strong>${cap(dateFr(y, m, d))}</strong>`];
-  if (ev) {
-    lines.push(`<span class="stars">${'★'.repeat(ev.note)}${'☆'.repeat(3 - ev.note)}</span> note ${ev.note}/3`);
-    if (ev.labels && ev.labels.length) lines.push(`labels : ${ev.labels.map((l) => displayLabel(l, labelDisplay)).join(' · ')}`);
-  } else {
-    lines.push('aucun événement');
-  }
-  if (periods.length) lines.push(`<span class="period-line">période : « ${periods.join(' », « ')} »</span>`);
-  els.tooltip.innerHTML = lines.join('<br>');
-  els.tooltip.hidden = false;
-  const r = cell.getBoundingClientRect();
-  const tr = els.tooltip.getBoundingClientRect();
-  const left = Math.max(8, Math.min(r.left + r.width / 2 - tr.width / 2, window.innerWidth - tr.width - 8));
-  let top = r.bottom + 8;
-  if (top + tr.height > window.innerHeight - 8) top = r.top - tr.height - 8;
-  els.tooltip.style.left = `${left}px`;
-  els.tooltip.style.top = `${top}px`;
-}
-
-function hideTooltip() {
-  els.tooltip.hidden = true;
-  state.tooltipCell = null;
-  clearTimeout(state.tooltipTimer);
-}
-
-els.months.addEventListener('mouseover', (e) => {
-  const c = e.target.closest('.cell[data-date]');
-  if (c && c !== state.tooltipCell) { state.tooltipCell = c; showTooltip(c); }
-});
-els.months.addEventListener('mouseout', (e) => {
-  if (state.tooltipCell && !state.tooltipCell.contains(e.relatedTarget)) hideTooltip();
-});
-els.months.addEventListener('focusin', (e) => {
-  const c = e.target.closest('.cell[data-date]');
-  if (c) { state.tooltipCell = c; showTooltip(c); }
-});
-els.months.addEventListener('focusout', () => hideTooltip());
-els.months.addEventListener('click', (e) => { // tap mobile : tooltip 3 s
-  const c = e.target.closest('.cell[data-date]');
-  if (!c) return;
-  state.tooltipCell = c;
-  showTooltip(c);
-  clearTimeout(state.tooltipTimer);
-  state.tooltipTimer = setTimeout(hideTooltip, 3000);
-});
-
-/* ---------- thème : ☀ jour · ◐ système · ☾ nuit ---------- */
-
-const mq = window.matchMedia('(prefers-color-scheme: dark)');
-function applyTheme(pref) {
-  state.theme = pref;
-  try { localStorage.setItem('mayear-theme', pref); } catch (e) { /* ignore */ }
-  const effective = pref === 'system' ? (mq.matches ? 'dark' : 'light') : pref;
-  document.documentElement.dataset.theme = effective;
-  for (const b of document.querySelectorAll('.theme-switch button')) {
-    b.setAttribute('aria-pressed', String(b.dataset.themeValue === pref));
-  }
-}
-for (const b of document.querySelectorAll('.theme-switch button')) {
-  b.addEventListener('click', () => applyTheme(b.dataset.themeValue));
-}
-if (mq.addEventListener) mq.addEventListener('change', () => { if (state.theme === 'system') applyTheme('system'); });
-
-/* ---------- démarrage ---------- */
-
-els['btn-retry'].addEventListener('click', init);
-
-applyTheme(state.theme);
-init();
+document.addEventListener('DOMContentLoaded', init);

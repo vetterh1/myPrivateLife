@@ -161,7 +161,12 @@ def test_css_themes_and_layers():
     css = open(os.path.join(APP, "styles.css"), encoding="utf-8").read()
     assert '[data-theme="dark"]' in css
     assert "prefers-reduced-motion" in css
-    assert ".cell.in-period" in css and ".dot.note-2" in css
+    # v2 (delta 1 du brief) : la pastille .dot.note-2 est remplacée par une icône SVG
+    # inline (.cell .icon) ; la classe .dot n'existe donc plus dans le CSS.
+    assert ".cell.in-period" in css and ".cell .icon" in css
+    # v2 (delta 2) : les 3 densités pilotent les variables de grille
+    for d in ("ultra", "compact", "medium"):
+        assert f'main[data-density="{d}"]' in css, d
 
 
 def test_calendar_2026():
