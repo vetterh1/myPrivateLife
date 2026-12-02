@@ -31,6 +31,7 @@ Autres réglages :
 
 import asyncio
 import contextlib
+from datetime import datetime
 import importlib.util
 import os
 import re
@@ -104,7 +105,8 @@ def ecrire_etape(nom, texte, dossier=None):
     itération (etapes/v2/...), chaque version ayant son propre dossier."""
     cible = dossier if dossier is not None else ETAPES
     cible.mkdir(parents=True, exist_ok=True)
-    (cible / nom).write_text(texte, encoding="utf-8")
+    entete = f"<!-- écrit le {datetime.now():%d/%m/%Y %H:%M:%S} -->\n"
+    (cible / nom).write_text(entete + texte, encoding="utf-8")
     relatif = f"etapes/{dossier.name}/{nom}" if dossier is not None else f"etapes/{nom}"
     print(f"   → écrit : {relatif}")
 
@@ -504,8 +506,23 @@ def taches_depuis_rapport(texte):
     return taches
 
 
+def _maintenant():
+    return datetime.now().strftime("%d/%m %H:%M:%S")
+
+
+def _duree(debut, fin=None):
+    """Durée lisible entre deux horodatages 'dd/mm HH:MM:SS' (fin = maintenant)."""
+    try:
+        d = datetime.strptime(debut, "%d/%m %H:%M:%S")
+        f = datetime.strptime(fin, "%d/%m %H:%M:%S") if fin else datetime.now()
+        s = int((f - d).total_seconds())
+        return f"{s // 60} min {s % 60} s" if s >= 60 else f"{s} s"
+    except Exception:
+        return ""
+
+
 def lire_board(dossier):
-    """Relit le board -> liste de dicts {id, statut, fichier, tache, note}."""
+    """Relit le board -> liste de dicts {id, statut, fichier, tache, note, debut, fin}."""
     chemin = (dossier if dossier is not None else V1) / BOARD_FICHIER
     if not chemin.is_file():
         return []
@@ -517,29 +534,39 @@ def lire_board(dossier):
         if len(cellules) < 4 or cellules[0] == "ID" or set(cellules[0]) <= set("-: "):
             continue
         taches.append({"id": cellules[0], "statut": cellules[1], "fichier": cellules[2],
-                       "tache": cellules[3], "note": cellules[4] if len(cellules) > 4 else ""})
+                       "tache": cellules[3],
+                       "note": cellules[4] if len(cellules) > 4 else "",
+                       "debut": cellules[5] if len(cellules) > 5 else "",
+                       "fin": cellules[6] if len(cellules) > 6 else ""})
     return taches
 
 
 def ecrire_board(dossier, taches):
     racine = dossier if dossier is not None else V1
-    lignes = ["# Board", "",
-              "| ID | Statut | Fichier | Tâche | Note |",
-              "|----|--------|---------|-------|------|"]
+    lignes = ["# Board (horodaté)", "",
+              "| ID | Statut | Fichier | Tâche | Note | Début | Fin | Durée |",
+              "|----|--------|---------|-------|------|-------|-----|-------|"]
     for t in taches:
-        lignes.append("| {} | {} | {} | {} | {} |".format(
+        duree = _duree(t["debut"], t.get("fin") or None) if t.get("debut") else ""
+        lignes.append("| {} | {} | {} | {} | {} | {} | {} | {} |".format(
             _cellule(t["id"]), _cellule(t["statut"]), _cellule(t.get("fichier", "")),
-            _cellule(t["tache"]), _cellule(t.get("note", ""))))
+            _cellule(t["tache"]), _cellule(t.get("note", "")),
+            _cellule(t.get("debut", "")), _cellule(t.get("fin", "")), duree))
     (racine / BOARD_FICHIER).write_text("\n".join(lignes) + "\n", encoding="utf-8")
 
 
 def changer_statut(dossier, id_tache, statut, note=None):
-    """Met à jour UNE tâche dans le fichier board (appelé à chaque action)."""
+    """Met à jour UNE tâche dans le fichier board (appelé à chaque action) :
+    horodatage le début au premier passage 'in dev', la fin au 'done'."""
     if statut not in STATUTS_BOARD:
         raise ValueError(f"statut inconnu : {statut}")
     taches = lire_board(dossier)
     for t in taches:
         if t["id"] == id_tache:
+            if statut == "in dev" and not t.get("debut"):
+                t["debut"] = _maintenant()
+            if statut == "done":
+                t["fin"] = _maintenant()
             t["statut"] = statut
             if note:
                 t["note"] = (t["note"] + " ; " + note).strip(" ;") if t["note"] else note
