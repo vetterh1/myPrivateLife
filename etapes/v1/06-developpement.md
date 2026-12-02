@@ -46,6 +46,7 @@ periods:
 23/11 --> 27/11: absent
 ```
 
+{% raw %}
 ```python title="app/parse_raw.py"
 #!/usr/bin/env python3
 """Convertit raw_2026.txt (données brutes) en data.json (source de vérité de myPrivateLife).
@@ -200,6 +201,7 @@ def main(argv=None) -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 ```
+{% endraw %}
 
 ```json title="app/data.json"
 {
