@@ -1,3 +1,6 @@
+# Environnement et caches (régénérables, jamais versionnés)
+.venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 .DS_Store

@@ -1,0 +1,56 @@
+PORTEE: evolution
+
+Itération v2 de myPrivateLife
+======================
+
+Contexte : la v1 est livrée, testée (42 tests verts) et poussée sur
+github.com/vetterh1/myPrivateLife : calendrier annuel 2026, notes 1-3 (pastilles),
+labels au survol, périodes, thèmes clair / système / sombre.
+
+Applique UNIQUEMENT les deltas ci-dessous. Ne réécris pas ce qui fonctionne
+déjà : tout ce qui n'est pas mentionné reste inchangé.
+
+Dans git, crée une nouvelle brance (v2). Avant cela, met le code actuel dans une branche v1.
+
+1. ICÔNES PLUS PARLANTES POUR LES NOTES et type d'activité
+----------------------------------------------------------
+Remplace les pastilles actuelles (point rond, carré tourné) par des icônes
+SVG inline expressives, dont la signification se lit sans légende :
+  - 1 étoile à 3 étoiles (dans le même svg, peut être imbriquées entre elles)
+  - TL : icone d'un poing (pas violent, juste une main fermée, sobre)
+  - TL : icone d'une main ouverte (paume vers le haut)
+  - autres types: laisse la méthode de label actuel
+Contraintes : SVG inline uniquement (pas de police d'icônes, aucune
+dépendance externe), couleur d'accent par thème conservée, lisibles aussi
+bien en 44px (desktop) qu'en 30px (mobile), et la valeur de la note reste
+disponible à l'accessibilité (aria-label).
+
+2. GRILLE PLUS COMPACTE
+-----------------------
+Réduis beaucoup la taille de la carte : cellules plus petites sur desktop ET mobile.
+Pas besoin du numéro de jour.
+le calendrier doit tenir plus à l'aise à l'écran, sans scroll horizontal ni vertical en desktop. ressemble plus à une heatmap. 
+Prépare 3 versions de la grille (ultra compacte, compacte et moyenne). Pour les 2 1eres, pas de bords arrondi autour du jour.
+
+3. SECTION STATISTIQUES EN HAUT DE PAGE
+---------------------------------------
+Sous le header, une bande de statistiques : nombre total d'événements,
+répartition des notes (1/2/3), nombre de périodes, mois le plus actif.
+Chiffres calculés côté JS depuis data.json au chargement : rien de codé
+en dur dans le HTML.
+
+4. MULTI PALETTES 
+-----------------
+Crée 10 palettes de couleurs pour la grille et son contenu. Les couleurs d'une même palette doivent être cohérentes et harmonieuses.
+Le choix de la palette se fait par une sélection (custom dropdown?) qui montre un aperçu des couleurs.
+La sélection est persistée dans localStorage.
+
+
+
+Contrats à préserver
+--------------------
+- data.json reste la sortie EXACTE de parse_raw (jamais modifié à la main).
+- Le site reste 100 % statique : fichiers plats, aucun build.
+- Les tests existants restent verts ; si un test doit évoluer (ex. classes
+  CSS renommées), mets-le à jour et justifie-le.
+- Accessibilité conservée : aria-labels, navigation clavier.
