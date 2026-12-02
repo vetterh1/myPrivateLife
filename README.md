@@ -17,7 +17,8 @@ d'activités personnelles, site 100 % statique publié sur GitHub Pages
   rapports de tests et corrections de chaque tentative.
 - `app/` — le site livré : `index.html`, `styles.css`, `app.js`, `data.json`
   (source de vérité, sortie exacte de `parse_raw.py`), `config.json`.
-- `assets-input/`, `assets-inspiration/`, `ex_map.png` — ressources des briefs.
+- `assets-input/`, `assets-inspiration/` (dont `ex_map.png`, la référence visuelle
+  de la v1, envoyée au designer comme moodboard) — ressources des briefs.
 
 ## Lancer l'orchestrateur
 
