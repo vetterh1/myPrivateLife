@@ -1,6 +1,6 @@
-"""Tests pytest MAYEAR (stdlib + pytest uniquement).
+"""Tests pytest myPrivateLife (stdlib + pytest uniquement).
 
-Lancer :  pip install -r app/requirements.txt && python -m pytest app/test_mayear.py -q
+Lancer :  pip install -r app/requirements.txt && python -m pytest app/test_myprivatelife.py -q
 """
 import calendar
 import functools
@@ -35,7 +35,7 @@ PERIODS = DATA["2026"]["periods"]
 # ---------- data.json : structure ----------
 
 def test_config_structure():
-    assert CONFIG["site"]["title"] == "MAYEAR"
+    assert CONFIG["site"]["title"] == "myPrivateLife"
     assert CONFIG["site"]["defaultYear"] == 2026
     assert "tl" in CONFIG["site"]["labelDisplay"]
     assert CONFIG["deploy"]["provider"] in ("github-pages", "netlify", "vercel", "cloudflare-pages")

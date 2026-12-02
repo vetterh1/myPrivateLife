@@ -1,5 +1,5 @@
 /* ============================================================
-   MAYEAR v2 — application (module ES)
+   myPrivateLife v2 — application (module ES)
    ============================================================ */
 
 const DENSITIES = ['ultra', 'compact', 'medium'];
@@ -80,7 +80,7 @@ function resolveTheme(t) {
 
 function applyTheme(t) {
   state.theme = t;
-  localStorage.setItem('mayear-theme', t);
+  localStorage.setItem('myprivatelife-theme', t);
   document.documentElement.setAttribute('data-theme', resolveTheme(t));
   $$('[data-theme-value]').forEach((b) => {
     b.setAttribute('aria-pressed', b.getAttribute('data-theme-value') === t ? 'true' : 'false');
@@ -89,7 +89,7 @@ function applyTheme(t) {
 }
 
 function initTheme() {
-  const saved = localStorage.getItem('mayear-theme') || 'system';
+  const saved = localStorage.getItem('myprivatelife-theme') || 'system';
   applyTheme(['light', 'system', 'dark'].includes(saved) ? saved : 'system');
   $$('[data-theme-value]').forEach((b) => {
     b.addEventListener('click', () => applyTheme(b.getAttribute('data-theme-value')));
@@ -103,14 +103,14 @@ function applyDensity(d) {
   state.density = d;
   const main = $('main');
   if (main) main.setAttribute('data-density', d);
-  localStorage.setItem('mayear-density', d);
+  localStorage.setItem('myprivatelife-density', d);
   $$('[data-density-value]').forEach((b) => {
     b.setAttribute('aria-pressed', b.getAttribute('data-density-value') === d ? 'true' : 'false');
   });
 }
 
 function initDensity() {
-  applyDensity(localStorage.getItem('mayear-density') || 'compact');
+  applyDensity(localStorage.getItem('myprivatelife-density') || 'compact');
   $$('[data-density-value]').forEach((b) => {
     b.addEventListener('click', () => applyDensity(b.getAttribute('data-density-value')));
   });
@@ -126,7 +126,7 @@ function applyPalette(i) {
   const style = document.documentElement.style;
   style.setProperty('--accent-a', dark ? p.a.dark : p.a.light);
   style.setProperty('--accent-b', dark ? p.b.dark : p.b.light);
-  localStorage.setItem('mayear-palette', String(idx));
+  localStorage.setItem('myprivatelife-palette', String(idx));
   $$('#palette-list [role="option"]').forEach((opt, k) => {
     opt.setAttribute('aria-selected', k === idx ? 'true' : 'false');
   });
@@ -181,7 +181,7 @@ function initPalette() {
       list.hidden = !list.hidden;
     });
   }
-  applyPalette(Number(localStorage.getItem('mayear-palette')) || 0);
+  applyPalette(Number(localStorage.getItem('myprivatelife-palette')) || 0);
   buildPaletteList();
 }
 

@@ -1,12 +1,13 @@
 {
   "deploy": {
     "provider": "github-pages",
-    "repo": "vetterh1/mayear",
+    "repo": "vetterh1/myPrivateLife",
     "branch": "main",
-    "basePath": "/"
+    "basePath": "/",
+    "customDomains": ["myprivatelife.eu", "mavieprivee.fr"]
   },
   "site": {
-    "title": "MAYEAR",
+    "title": "myPrivateLife",
     "defaultYear": 2026,
     "labelDisplay": { "tl": "Toast L", "tc": "Toast C" }
   }

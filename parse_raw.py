@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convertit raw_2026.txt (données brutes) en data.json (source de vérité de MAYEAR).
+"""Convertit raw_2026.txt (données brutes) en data.json (source de vérité de myPrivateLife).
 
 Usage : python parse_raw.py [raw_2026.txt] [data.json]
 

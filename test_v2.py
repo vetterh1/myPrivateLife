@@ -1,4 +1,4 @@
-"""Tests pytest MAYEAR v2 : deltas de l'itération 2 (icônes SVG, densités, stats, palettes).
+"""Tests pytest myPrivateLife v2 : deltas de l'itération 2 (icônes SVG, densités, stats, palettes).
 
 Lancer :  pip install -r app/requirements.txt && python -m pytest app/ -q
 """
@@ -63,7 +63,7 @@ def test_plus_de_numero_de_jour():
 
 
 def test_densite_persistee_et_defaut_compacte():
-    assert "mayear-density" in JS and "localStorage" in JS
+    assert "myprivatelife-density" in JS and "localStorage" in JS
     assert "DENSITIES = ['ultra', 'compact', 'medium']" in JS
     assert 'data-density="compact"' in HTML  # défaut aussi côté HTML
 
@@ -131,7 +131,7 @@ def test_dropdown_palette_accessible():
 
 
 def test_palette_persistee_localstorage():
-    assert "mayear-palette" in JS and "localStorage" in JS
+    assert "myprivatelife-palette" in JS and "localStorage" in JS
     assert "--accent-a" in JS and "--accent-b" in JS  # posés sur :root selon thème résolu
 
 
