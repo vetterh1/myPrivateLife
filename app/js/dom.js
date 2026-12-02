@@ -1,0 +1,3 @@
+// dom.js — utilitaires DOM partagés.
+export const $ = (sel) => document.querySelector(sel);
+export const $$ = (sel) => Array.from(document.querySelectorAll(sel));

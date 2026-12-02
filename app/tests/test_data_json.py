@@ -5,7 +5,7 @@ import re
 from datetime import date
 from pathlib import Path
 
-APP = Path(__file__).parent
+APP = Path(__file__).resolve().parent.parent  # racine de app/ (tests/ est un sous-dossier)
 DATA = json.loads((APP / "data.json").read_text(encoding="utf-8"))
 KEY_RE = re.compile(r"^\d{2}-\d{2}$")
 
@@ -53,8 +53,8 @@ def test_superpositions_periode_et_evenement():
 def test_fichiers_statiques_coherents():
     html = (APP / "index.html").read_text(encoding="utf-8")
     assert 'href="styles.css"' in html
-    assert 'src="app.js"' in html
-    js = (APP / "app.js").read_text(encoding="utf-8")
+    assert 'src="js/main.js"' in html
+    js = "\n".join(p.read_text(encoding="utf-8") for p in sorted((APP / "js").glob("*.js")))
     assert "data.json" in js and "config.json" in js
-    for f in ("index.html", "styles.css", "app.js", "data.json", "config.json"):
+    for f in ("index.html", "styles.css", "js/main.js", "data.json", "config.json"):
         assert (APP / f).is_file(), f

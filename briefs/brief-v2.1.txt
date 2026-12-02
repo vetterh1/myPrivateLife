@@ -1,0 +1,14 @@
+PORTEE: retouche
+
+Itération corrective v2.1 : 
+
+1 - pas de heatmap affichée. est-ce que le script fonctionne ?
+
+2 - la légende en bas de page est cassée (icônes SVG
+géantes, voir capture). Cause racine connue : dans app/index.html la légende
+utilise <svg class="licon"> mais app/styles.css ne définit que .icon et
+.legend .icon, donc aucun .licon -> les SVG rendent à leur taille par défaut.
+Corrige (uniformise la classe ou ajoute la règle CSS manquante), vérifie que
+toutes les classes utilisées dans index.html ont bien une règle dans
+styles.css, et ajoute un test qui échoue si une classe du HTML n'existe pas
+dans le CSS (ou au minimum un test sur la présence des règles .legend).

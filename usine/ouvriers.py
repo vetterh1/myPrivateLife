@@ -106,10 +106,22 @@ RÈGLES DE LIVRAISON (obligatoires) :
   (le title= est le chemin du fichier).
 - L'application doit tourner avec un simple `pip install -r app/requirements.txt`
   puis la commande indiquée dans le plan.
-- TU ÉCRIS OBLIGATOIREMENT DES TESTS UNITAIRES pytest (blocs
-  title="app/test_....py") couvrant les fonctions principales : un code
-  livré sans tests est un échec.
+- TU ÉCRIS OBLIGATOIREMENT DES TESTS UNITAIRES pytest couvrant les fonctions
+  principales : un code livré sans tests est un échec.
 - Pas de dépendance exotique : le plus simple possible.
+CONVENTION D'ARCHITECTURE DE app/ (à suivre pour TOUTE livraison) :
+- app/index.html et app/styles.css à la racine de app/ ; index.html charge
+  UNIQUEMENT <script type="module" src="js/main.js">.
+- Le JavaScript est découpé en modules ES dans app/js/, UN FICHIER PAR
+  COMPOSANT fonctionnel ou visuel (ex. dom.js, state.js, heatmap.js,
+  stats.js, controls.js, main.js) ; main.js n'est que le point d'entrée
+  (imports + bootstrap). Pas de gros fichier app.js monolithique.
+- Les tests pytest vivent dans app/tests/ (jamais à la racine de app/) ;
+  ils retrouvent la racine de l'app par Path(__file__).resolve().parent.parent
+  et lisent le JS en concaténant tous les app/js/*.js.
+- Un dossier par domaine dès que ça grossit : app/js/, app/tests/, app/assets/.
+- Quand tu modifies un fichier, adapte aussi les tests concernés (chemins,
+  ids, classes) dans le même tour.
 RÈGLE DE CORRECTION (quand on te repasse un rapport d'échec) :
 - Redonne UNIQUEMENT les fichiers que tu modifies, chacun COMPLET dans son
   bloc title=... ; les fichiers inchangés ne sont pas à réécrire (ils restent

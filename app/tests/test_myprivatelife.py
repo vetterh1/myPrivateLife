@@ -15,7 +15,7 @@ from datetime import date
 
 import pytest
 
-APP = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # racine de app/ (tests/ est un sous-dossier)
 sys.path.insert(0, APP)
 
 import parse_raw  # noqa: E402
@@ -141,7 +141,7 @@ def test_superpositions_exist_and_are_consistent():
 
 def test_html_structure_and_references():
     html = open(os.path.join(APP, "index.html"), encoding="utf-8").read()
-    for token in ('href="styles.css"', 'src="app.js"', 'type="module"',
+    for token in ('href="styles.css"', 'src="js/main.js"', 'type="module"',
                   'id="skeleton"', 'id="state-error"', 'id="state-empty"', 'id="year-view"',
                   'id="tooltip"', 'aria-label="Légende"', 'id="year-tabs"', 'id="counters"',
                   'data-theme-value="light"', 'data-theme-value="system"', 'data-theme-value="dark"'):
@@ -149,7 +149,9 @@ def test_html_structure_and_references():
 
 
 def test_js_fetches_json_and_handles_states():
-    js = open(os.path.join(APP, "app.js"), encoding="utf-8").read()
+    js_dir = os.path.join(APP, "js")
+    js = "\n".join(open(os.path.join(js_dir, f), encoding="utf-8").read()
+                   for f in sorted(os.listdir(js_dir)) if f.endswith(".js"))
     assert "loadJson('config.json')" in js
     assert "loadJson('data.json')" in js
     assert "annee" in js  # support ?annee=
@@ -187,7 +189,7 @@ def test_static_server_serves_app():
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        for path in ("/", "/index.html", "/styles.css", "/app.js", "/data.json", "/config.json"):
+        for path in ("/", "/index.html", "/styles.css", "/js/main.js", "/data.json", "/config.json"):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:
                 assert r.status == 200, path
                 assert len(r.read()) > 0, path

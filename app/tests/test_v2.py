@@ -6,15 +6,16 @@ import json
 import os
 import re
 
-APP = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # racine de app/ (tests/ est un sous-dossier)
 with open(os.path.join(APP, "data.json"), encoding="utf-8") as f:
     DATA = json.load(f)
 with open(os.path.join(APP, "index.html"), encoding="utf-8") as f:
     HTML = f.read()
 with open(os.path.join(APP, "styles.css"), encoding="utf-8") as f:
     CSS = f.read()
-with open(os.path.join(APP, "app.js"), encoding="utf-8") as f:
-    JS = f.read()
+_js_dir = os.path.join(APP, "js")
+JS = "\n".join(open(os.path.join(_js_dir, f), encoding="utf-8").read()
+               for f in sorted(os.listdir(_js_dir)) if f.endswith(".js"))
 
 
 # ---------- delta 1 : icônes SVG inline ----------
@@ -141,7 +142,7 @@ def test_contrats_v1_toujours_la():
     for token in ('id="skeleton"', 'id="state-error"', 'id="state-empty"', 'id="year-view"',
                   'id="tooltip"', 'aria-label="Légende"', 'id="year-tabs"', 'id="counters"',
                   'data-theme-value="light"', 'data-theme-value="system"', 'data-theme-value="dark"',
-                  'href="styles.css"', 'src="app.js"', 'type="module"'):
+                  'href="styles.css"', 'src="js/main.js"', 'type="module"'):
         assert token in HTML, token
     assert "loadJson('config.json')" in JS and "loadJson('data.json')" in JS
     assert "annee" in JS and "localStorage" in JS and "aria-label" in JS

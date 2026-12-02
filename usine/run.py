@@ -13,7 +13,11 @@ Prérequis :  pip install mistralai-agents   (ou : uv pip install ...)
 Lancement :  python usine/run.py
 Reprise  :   python usine/run.py --reprendre
 Sans veille : caffeinate -i python usine/run.py
-Itération :  python usine/run.py --iteration briefs/brief-v2.txt  (v2, v3... ; PORTEE dans le brief : retouche | evolution)
+Itération :  python usine/run.py --iteration briefs/brief-v2.1.txt
+             Le NOM DE VERSION est libre : c'est tout ce qui suit "brief-" dans le
+             nom du fichier (brief-v2.1.txt -> v2.1, brief-test1.txt -> test1).
+             Le dossier d'audit etapes/<nom>/ et la branche git <nom> sont créés
+             automatiquement. PORTEE dans le brief : retouche | evolution
 
 Modèle PAR AGENT (voir ouvriers.py) :
              export MODELE_DEV="mistral-large-4"        # développeur
@@ -229,6 +233,24 @@ def tests_trouves():
     return "\n".join(lignes) if lignes else "(AUCUN fichier test_*.py sur le disque)"
 
 
+def tests_complets():
+    """Contenu EN ENTIER de tous les fichiers de test (app/tests/ inclus, via
+    rglob) : c'est SUR EUX que porte le verdict du testeur, ils ne doivent
+    jamais lui être envoyés tronqués (un test vu à moitié ressemble à un test
+    sans corps, le petit modèle conclut alors à tort)."""
+    fichiers = sorted(
+        f for f in APP.rglob("test_*.py") if f.is_file()
+    ) + sorted(
+        f for f in APP.rglob("*_test.py") if f.is_file()
+    )
+    if not fichiers:
+        return "(AUCUN fichier test sur le disque)"
+    return "\n\n".join(
+        f"### {f.relative_to(BASE)} (COMPLET)\n```\n{f.read_text(encoding='utf-8', errors='replace')}\n```"
+        for f in fichiers
+    )
+
+
 def outils_disponibles():
     """Vérifie quels outils de déploiement existent VRAIMENT sur ce Mac.
     Le devops ne doit proposer QUE des commandes exécutables : sans cette
@@ -361,6 +383,50 @@ def carnet(historique, taille=700):
             resume += "\n(...tronqué)"
         entrees.append(f"— Tentative {numero} —\n{resume}")
     return "\n\n".join(entrees)
+
+
+def extrait_prose_dev(texte):
+    """Le résumé PROSE d'une livraison/correction du développeur : la section
+    '## ✅ ...' jusqu'au premier bloc de code. Le code, lui, sert à la
+    reconstruction mécanique de app/ en cas de reprise ; la prose sert aux
+    humains et aux agents (testeur/dev) des tours et itérations suivants."""
+    if not texte:
+        return ""
+    i = texte.find("## ✅")
+    if i == -1:
+        return ""
+    section = texte[i:]
+    j = section.find("```")
+    return (section if j == -1 else section[:j]).strip()
+
+
+def historique_iterations(dossier_courant, taille=600):
+    """Mémoire CROSS-itération : pour chaque dossier etapes/<version>/ (sauf
+    le dossier courant), le dernier rapport du testeur et les résumés prose
+    des corrections du dev. Le testeur de l'itération N peut ainsi montrer du
+    doigt un problème déjà soulevé en vX et toujours présent."""
+    if not ETAPES.is_dir():
+        return ""
+    entrees = []
+    for d in sorted(ETAPES.iterdir()):
+        if not d.is_dir() or d == dossier_courant:
+            continue
+        rapports = sorted(d.glob("06b-rapport-tests-tentative-*.md"))
+        corrections = sorted(d.glob("06c-correction-tentative-*.md"))
+        if not rapports and not corrections:
+            continue
+        bloc = [f"### itération {d.name}"]
+        if rapports:
+            dernier = rapports[-1].read_text(encoding="utf-8")
+            bloc.append("Dernier verdict du testeur :\n" + dernier[:taille]
+                        + ("\n(...tronqué)" if len(dernier) > taille else ""))
+        for c in corrections:
+            p = extrait_prose_dev(c.read_text(encoding="utf-8"))
+            if p:
+                bloc.append(f"Correction ({c.name}) :\n" + p[:taille]
+                            + ("\n(...tronqué)" if len(p) > taille else ""))
+        entrees.append("\n\n".join(bloc))
+    return "\n\n---\n\n".join(entrees)
 
 
 def historique_existant(motif="06b-rapport-tests-tentative-*.md", dossier=None):
@@ -601,14 +667,27 @@ async def cycle_tests(historique, deja_jouees, dossier=None):
             "validé ou corrigé ; ne repasse pas en revue ce qui est réglé) :\n" + memoire
             if memoire else ""
         )
+        histo_cross = historique_iterations(dossier) if dossier is not None else ""
+        contexte_cross = (
+            "\n\nHISTORIQUE DES ITÉRATIONS PRÉCÉDENTES (problèmes déjà soulevés par les "
+            "testeurs, corrections déjà faites par le dev ; si un problème persiste, "
+            "écris explicitement 'DÉJÀ SIGNALÉ en <version> et toujours présent') :\n" + histo_cross
+            if histo_cross else ""
+        )
 
         texte_testeur = await demander(
             ouvriers.testeur,
             f"CODE SUR LE DISQUE (état réel ; fichiers de test montrés en premier) :\n{apercu_code()}\n\n"
             f"FICHIERS DE TEST PRÉSENTS SUR LE DISQUE (vérification disque, indiscutable) :\n"
             f"{tests_trouves()}\n\n"
+            f"CONTENU COMPLET DES FICHIERS DE TEST (ne conclus JAMAIS à un test 'sans corps' "
+            f"ou 'incomplet' sans les avoir vus entiers ici) :\n{tests_complets()}\n\n"
             f"RÉSULTAT DE L'EXÉCUTION DES TESTS :\n{resultat_tests}\n"
-            f"{contexte_memoire}\n\n"
+            f"{contexte_memoire}"
+            f"{contexte_cross}\n\n"
+            "Dans ton verdict, signale aussi les tests qui te semblent OBSOLÈTES "
+            "(qui valident un comportement supprimé ou remplacé par une itération "
+            "précédente) : liste-les explicitement pour que le dev les retire.\n\n"
             "Quel est ton verdict ?",
             "le testeur",
         )
@@ -633,14 +712,28 @@ async def cycle_tests(historique, deja_jouees, dossier=None):
             + "RAPPORT DU TESTEUR :\n" + texte_testeur + "\n\n"
             + (f"PRÉCISIONS DE L'HUMAIN (décision finale, ne redemande pas) :\n{reponses_humain}\n\n"
                if reponses_humain else "")
+            + "Si le rapport du testeur liste des tests OBSOLÈTES, retire-les ou adapte-les "
+            "et dis-le dans ta section ## ✅ CHANGEMENTS ('tests retirés/modifiés et pourquoi').\n"
             + "Applique ta règle de correction : corrige UNIQUEMENT les 2 ou 3 problèmes "
             "les plus BLOQUANTS du rapport (les points cosmétiques attendront), et "
             "renvoie uniquement les fichiers que tu modifies, chacun complet dans "
-            "son bloc ```title=...```, et rien d'autre.",
+            "son bloc ```title=...```.\n\n"
+            "EN PLUS DU CODE, commence ta réponse par une section PROSE (elle sert de "
+            "mémoire aux testeurs et développeurs des tours et itérations suivants, le "
+            "code seul ne suffit pas) :\n"
+            "## ✅ CHANGEMENTS\n"
+            "- app/... : quoi exactement, et pourquoi (quel point du rapport cela adresse)\n"
+            "## POURQUOI JE PENSE QUE C'EST BON\n"
+            "- quels tests ou quelle vérification te font dire que c'est réglé maintenant.",
             "le développeur (correction)",
             duree_max=DUREE_MAX_DEV,
         )
         ecrire_etape(f"06c-correction-tentative-{tentative}.md", texte_correction, dossier)
+        # Le résumé prose de la correction rejoint le carnet de bord : le testeur
+        # du tour suivant saura ce que le dev a déjà tenté.
+        resume_dev = extrait_prose_dev(texte_correction)
+        if resume_dev:
+            historique.append("Correction du développeur (résumé) :\n" + resume_dev)
         fichiers = extraire_fichiers(texte_correction)
         if fichiers:
             ecrire_app(fichiers)   # fichiers non renvoyés = inchangés
@@ -653,6 +746,47 @@ async def cycle_tests(historique, deja_jouees, dossier=None):
 # ---------------------------------------------------------------------------
 # Mode --iteration : itérer (v2, v3...) sur un code déjà livré et testé
 # ---------------------------------------------------------------------------
+def assurer_branche(label):
+    """Pose la branche git de la version : si elle existe, on s'y met ;
+    sinon on la crée automatiquement. Si git est absent ou si le checkout
+    échoue (working tree sale, pas un dépôt...), on affiche les commandes
+    à taper à la main. Nécessaire parce que run.py pousse la branche
+    COURANTE à la gate finale (git push -u origin HEAD)."""
+    import shutil
+    if shutil.which("git") is None or not (BASE / ".git").exists():
+        print(f"\n⚠ git non utilisable ici : crée la branche à la main AVANT la gate finale :")
+        print(f'   git -C "{BASE}" checkout -b {label}')
+        return
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(BASE), *args],
+                              capture_output=True, text=True)
+
+    if git("rev-parse", "--is-inside-work-tree").returncode != 0:
+        print(f"\n⚠ {BASE} n'est pas un dépôt git : commandes à faire à la main :")
+        print(f'   git -C "{BASE}" init')
+        print(f'   git -C "{BASE}" checkout -b {label}')
+        return
+    courante = git("branch", "--show-current").stdout.strip()
+    if courante == label:
+        print(f"\n[BRANCHE] branche courante = {label} (rien à faire).")
+        return
+    existe = git("rev-parse", "--verify", "--quiet", f"refs/heads/{label}").returncode == 0
+    if existe:
+        print(f"\n[BRANCHE] la branche {label} existe déjà : on s'y met (git checkout {label}).")
+        r = git("checkout", label)
+    else:
+        print(f"\n[BRANCHE] création de la branche {label} (git checkout -b {label}).")
+        r = git("checkout", "-b", label)
+    if r.returncode != 0:
+        print("⚠ le checkout a échoué (working tree sale ?) : commandes à faire à la main :")
+        if r.stderr.strip():
+            print(r.stderr.strip())
+        print(f'   git -C "{BASE}" checkout {"-b " if not existe else ""}{label}')
+    else:
+        print(f"[BRANCHE] OK : branche courante = {git('branch', '--show-current').stdout.strip()}")
+
+
 async def iteration():
     """Le brief d'itération décrit UNIQUEMENT les deltas par rapport à la
     version livrée ; les analyses v1 restent validées. La PORTÉE déclarée
@@ -682,22 +816,43 @@ async def iteration():
         ).strip().lower()
         portee = "evolution" if rep == "e" else "retouche"
 
-    # Dossier d'audit PROPRE à la version (etapes/v2/, etapes/v3/...) : le
-    # premier libre... SAUF si CE brief a déjà été démarré : on reprend SON
-    # dossier (une simple relance ne doit pas créer une v3 par erreur).
-    num = 1
-    while True:
-        dossier = ETAPES / f"v{num + 1}"
-        if not dossier.exists():
+    # Le NOM DE VERSION est libre : c'est tout ce qui suit "brief-" dans le
+    # nom du fichier de brief (brief-v2.1.txt -> v2.1, brief-test1.txt ->
+    # test1). Le dossier d'audit etapes/<nom>/ porte ce nom. SAUF si CE
+    # brief a déjà été démarré : on reprend SON dossier (une simple relance
+    # ne doit pas recréer un dossier par erreur). Si le nom ne correspond pas
+    # au motif brief-*.txt, on retombe sur la numérotation v2, v3...
+    m_nom = re.match(r"brief-(.+?)\.txt$", chemin.name)
+    if m_nom:
+        label = m_nom.group(1)
+        dossier = ETAPES / label
+        if dossier.exists():
+            p_brief = dossier / "brief.txt"
+            if p_brief.is_file() and p_brief.read_text(encoding="utf-8") == brief_iter:
+                print(f"\n[REPRISE] Ce brief est déjà démarré : on reprend la version {label}.")
+            else:
+                sys.exit(f"etapes/{label}/ existe déjà avec un AUTRE brief : renomme le fichier "
+                         f"(ex. brief-{label}b.txt) pour ne pas écraser l'audit existant.")
+        else:
             ecrire_etape("brief.txt", brief_iter, dossier)
-            break
-        p_brief = dossier / "brief.txt"
-        if p_brief.is_file() and p_brief.read_text(encoding="utf-8") == brief_iter:
-            print(f"\n[REPRISE] Ce brief est déjà démarré : on reprend la v{num + 1}.")
-            break
-        num += 1
-    label = f"v{num + 1}"
+    else:
+        num = 1
+        while True:
+            label = f"v{num + 1}"
+            dossier = ETAPES / label
+            if not dossier.exists():
+                ecrire_etape("brief.txt", brief_iter, dossier)
+                break
+            p_brief = dossier / "brief.txt"
+            if p_brief.is_file() and p_brief.read_text(encoding="utf-8") == brief_iter:
+                print(f"\n[REPRISE] Ce brief est déjà démarré : on reprend la {label}.")
+                break
+            num += 1
     print(f"\n[ITÉRATION {label}] portée {portee} | brief : {chemin.name} | audit : etapes/{label}/")
+
+    # La BRANCHE git de la version est posée automatiquement (créée si elle
+    # n'existe pas) : run.py pousse la branche courante à la gate finale.
+    assurer_branche(label)
 
     # L'UX validée en v1 (audit fondateur), pour garder la cohérence visuelle
     p_ux = V1 / "04-ux-ui.md"
@@ -788,8 +943,17 @@ async def iteration():
         "Règles : renvoie UNIQUEMENT les fichiers que tu modifies, complets, chacun dans "
         "son bloc ```title=\"app/...\"``` ; les tests existants doivent rester VERTS "
         "(mets-les à jour seulement si un comportement change, en expliquant pourquoi) ; "
+        "si cette itération SUPPRIME ou REMPLACE volontairement un comportement, supprime "
+        "ou adapte ses tests et liste-les dans ta section ## ✅ CHANGEMENTS sous "
+        "'tests retirés/modifiés et pourquoi' (pas de nettoyage de tests en silence) ; "
         "data.json reste la sortie EXACTE de parse_raw ; si tu as des questions : "
-        "## ❓ QUESTIONS."
+        "## ❓ QUESTIONS.\n\n"
+        "EN PLUS DU CODE, commence ta réponse par une section PROSE (mémoire pour les "
+        "testeurs et développeurs des tours et itérations suivants) :\n"
+        "## ✅ CHANGEMENTS\n"
+        "- app/... : quoi exactement, et pourquoi (quel delta du brief cela applique)\n"
+        "## POURQUOI JE PENSE QUE C'EST BON\n"
+        "- quels tests ou quelle vérification te font dire que c'est conforme maintenant."
     )
 
     # Les assets fournis (assets-input/) : copiés TELS QUELS par
@@ -840,6 +1004,12 @@ async def iteration():
     else:
         if deja:
             print(f"\n[REPRISE] {deja} tentative(s) de cette itération déjà jouée(s) : carnet restauré.")
+        # Les résumés prose des corrections 06c déjà jouées rejoignent le carnet :
+        # à la relance, le testeur revoit ce que le dev a déjà tenté dans CETTE itération.
+        for p in sorted(dossier.glob("06c-correction-tentative-*.md")):
+            resume = extrait_prose_dev(p.read_text(encoding="utf-8"))
+            if resume:
+                historique_iter.append(f"Correction du développeur (résumé, {p.name}) :\n" + resume)
         verdict = await cycle_tests(historique_iter, deja, dossier)
     if not verdict:
         sys.exit(f"Itération {label} : tests non verts après {MAX_TENTATIVES_TESTS} tentatives. "
@@ -848,9 +1018,9 @@ async def iteration():
     # Gate finale de mise à jour : commit + push chaînés en UNE seule ligne
     # (chaque commande s'exécute dans un shell NEUF : un cd isolé ne persiste
     # pas ; c'est ce piège qui avait créé le dépôt au mauvais endroit en v1).
-    # -u origin HEAD : pousse la branche COURANTE, qu'elle s'appelle main ou
-    # vN (la gestion des branches, snapshot v1 puis checkout vN, se fait à
-    # la main AVANT de lancer l'itération — voir brief).
+    # -u origin HEAD : pousse la branche COURANTE, qu'elle s'appelle main,
+    # v2.1 ou test1 (la branche de la version est posée automatiquement au
+    # lancement de l'itération par assurer_branche()).
     commandes = [f'git -C "{BASE}" add -A && git -C "{BASE}" commit -m "itération {label}" && git -C "{BASE}" push -u origin HEAD']
     verifier_commandes(commandes)
     print("\n" + "=" * 60)
@@ -1002,6 +1172,12 @@ async def main():
         print("\n[REPRISE] Le dernier rapport du testeur était déjà ✅ : boucle de tests sautée.")
         verdict_ok = True
     else:
+        # Même mémoire de corrections pour la chaîne v1 : les résumés prose des
+        # 06c déjà joués rejoignent le carnet restauré.
+        for p in sorted(V1.glob("06c-correction-tentative-*.md")):
+            resume = extrait_prose_dev(p.read_text(encoding="utf-8"))
+            if resume:
+                historique.append(f"Correction du développeur (résumé, {p.name}) :\n" + resume)
         verdict_ok = await cycle_tests(historique, deja_jouees, V1)
 
     if not verdict_ok:
