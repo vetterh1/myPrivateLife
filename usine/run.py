@@ -10,10 +10,10 @@ Les cerveaux tournent chez Mistral : chaque appel à l'agent est un appel à l'A
 
 Prérequis :  pip install mistralai-agents   (ou : uv pip install ...)
              export MISTRAL_API_KEY="..."   (dans CE terminal, sans # derrière)
-Lancement :  python run.py
-Reprise  :   python run.py --reprendre
-Sans veille : caffeinate -i python run.py
-Itération :  python run.py --iteration brief-v2.txt  (v2, v3... ; PORTEE dans le brief : retouche | evolution)
+Lancement :  python usine/run.py
+Reprise  :   python usine/run.py --reprendre
+Sans veille : caffeinate -i python usine/run.py
+Itération :  python usine/run.py --iteration briefs/brief-v2.txt  (v2, v3... ; PORTEE dans le brief : retouche | evolution)
 
 Modèle PAR AGENT (voir ouvriers.py) :
              export MODELE_DEV="mistral-large-4"        # développeur
@@ -53,7 +53,7 @@ RAISON_SONDE = None if CLE_API else "MISTRAL_API_KEY absent de CE terminal (refa
 # ---------------------------------------------------------------------------
 # Les dossiers de l'usine
 # ---------------------------------------------------------------------------
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent   # la racine du projet (usine/ est un sous-dossier)
 ETAPES = BASE / "etapes"   # l'audit : v1/ (chaîne fondatrice), puis v2/, v3/... (itérations)
 V1 = ETAPES / "v1"         # la genèse : fichiers 01 à 07 de la chaîne complète
 APP = BASE / "app"         # le code écrit par le développeur
@@ -65,9 +65,9 @@ DUREE_MAX_APPEL = int(os.environ.get("DUREE_MAX_APPEL", "420"))        # garde-f
 DUREE_MAX_DEV = int(os.environ.get("DUREE_MAX_DEV", "900"))           # le dev écrit beaucoup : plus de marge
 MAX_TENTATIVES_TESTS = int(os.environ.get("MAX_TENTATIVES", "3"))     # tours dev/tests au total
 
-# `python run.py --reprendre` : réutilise les étapes déjà validées dans etapes/
+# `python usine/run.py --reprendre` : réutilise les étapes déjà validées dans etapes/
 REPRENDRE = "--reprendre" in sys.argv
-# `python run.py --iteration [brief]` : itère (v2, v3...) sur le code livré
+# `python usine/run.py --iteration [brief]` : itère (v2, v3...) sur le code livré
 ITERATION = "--iteration" in sys.argv
 
 BLOC_CODE = re.compile(r"```(\w+)(?:\s+title=\"([^\"]+)\")?\n(.*?)```", re.S)
@@ -466,7 +466,7 @@ async def demander(agent, prompt, titre, essais=MAX_ESSAIS_AGENT, duree_max=None
             return texte
         print(f"   ⚠ réponse vide de {titre} (essai {essai}/{essais}), on réessaie...")
     raise RuntimeError(f"{titre} n'a pas répondu après {essais} essais. "
-                       "Relance plus tard avec : python run.py --reprendre")
+                       "Relance plus tard avec : python usine/run.py --reprendre")
 
 
 # ---------------------------------------------------------------------------
@@ -661,9 +661,9 @@ async def iteration():
     (etapes/v2/...). Relancer la même commande = reprendre (même brief =
     même dossier), comme --reprendre mais implicite."""
     i = sys.argv.index("--iteration")
-    chemin = BASE / (sys.argv[i + 1] if len(sys.argv) > i + 1 else "brief-v2.txt")
+    chemin = BASE / (sys.argv[i + 1] if len(sys.argv) > i + 1 else "briefs/brief-v2.txt")
     if not chemin.is_file():
-        sys.exit(f"Brief d'itération introuvable : {chemin}  (ex. : python run.py --iteration brief-v2.txt)")
+        sys.exit(f"Brief d'itération introuvable : {chemin}  (ex. : python usine/run.py --iteration briefs/brief-v2.txt)")
     brief_iter = chemin.read_text(encoding="utf-8")
 
     # La PORTÉE : déclarée dans le brief (l'acte de réflexion au moment de
@@ -843,7 +843,7 @@ async def iteration():
         verdict = await cycle_tests(historique_iter, deja, dossier)
     if not verdict:
         sys.exit(f"Itération {label} : tests non verts après {MAX_TENTATIVES_TESTS} tentatives. "
-                 f"Relance pour reprendre : python run.py --iteration {chemin.name}")
+                 f"Relance pour reprendre : python usine/run.py --iteration briefs/{chemin.name}")
 
     # Gate finale de mise à jour : commit + push chaînés en UNE seule ligne
     # (chaque commande s'exécute dans un shell NEUF : un cd isolé ne persiste
@@ -851,7 +851,7 @@ async def iteration():
     # -u origin HEAD : pousse la branche COURANTE, qu'elle s'appelle main ou
     # vN (la gestion des branches, snapshot v1 puis checkout vN, se fait à
     # la main AVANT de lancer l'itération — voir brief).
-    commandes = [f'cd app && git add . && git commit -m "itération {label}" && git push -u origin HEAD']
+    commandes = [f'git -C "{BASE}" add -A && git -C "{BASE}" commit -m "itération {label}" && git -C "{BASE}" push -u origin HEAD']
     verifier_commandes(commandes)
     print("\n" + "=" * 60)
     print(f"[GATE FINALE {label}] Commandes qui vont être exécutées sur TON Mac :")
@@ -895,7 +895,7 @@ async def main():
         await iteration()
         return
 
-    brief = (BASE / "brief.txt").read_text(encoding="utf-8")
+    brief = (BASE / "briefs" / "brief.txt").read_text(encoding="utf-8")
     ecrire_etape("01-brief.md", brief, V1)
     if REPRENDRE:
         print("\n[REPRISE] Mode reprise : les étapes déjà validées sont réutilisées.")
@@ -1008,7 +1008,7 @@ async def main():
         sys.exit(
             f"Les tests échouent encore après {MAX_TENTATIVES_TESTS} tentatives. Arrêt avant "
             "le déploiement. Pour un cycle neuf : supprime etapes/v1/06b-rapport-tests-tentative-*.md "
-            "puis relance python run.py --reprendre, ou élargis le quota avec "
+            "puis relance python usine/run.py --reprendre, ou élargis le quota avec "
             "export MAX_TENTATIVES=\"5\"."
         )
 

@@ -8,11 +8,11 @@ d'activités personnelles, site 100 % statique publié sur GitHub Pages
 
 ## Structure
 
-- `run.py` — orchestrateur : chaîne d'agents (business → technique → UX → chef de
-  projet → développeur → boucle testeur/dev → devops), gates humaines, reprise
-  `--reprendre`, quota de tentatives, sonde de liaison API.
-- `ouvriers.py` — les 7 agents et leurs instructions.
-- `brief.txt`, `brief-v2.txt` — les briefs des itérations v1 et v2.
+- `usine/run.py` — orchestrateur : chaîne d'agents (business → technique → UX →
+  chef de projet → développeur → boucle testeur/dev → devops), gates humaines,
+  reprise `--reprendre`, quota de tentatives, sonde de liaison API.
+- `usine/ouvriers.py` — les 7 agents et leurs instructions.
+- `briefs/brief.txt`, `briefs/brief-v2.txt` — les briefs des itérations v1 et v2.
 - `etapes/` — l'audit complet : un fichier par étape validée, y compris les
   rapports de tests et corrections de chaque tentative.
 - `app/` — le site livré : `index.html`, `styles.css`, `app.js`, `data.json`
@@ -22,7 +22,7 @@ d'activités personnelles, site 100 % statique publié sur GitHub Pages
 ## Lancer l'orchestrateur
 
     export MISTRAL_API_KEY="..."   # dans CE terminal, sans # derrière
-    python3 run.py
+    python3 usine/run.py
 
 ## Lancer le site en local
 
