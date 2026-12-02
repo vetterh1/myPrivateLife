@@ -1,39 +1,45 @@
-// main.js — point d'entrée : chargement des données puis initialisation.
-import { state } from './store.js';
-import { loadJson } from './load.js';
-import { showSkeleton, showError, showEmpty } from './states.js';
-import { initTheme } from './theme.js';
-import { initDensity } from './density.js';
+import { state } from './state.js';
+import { renderHeatmap } from './heatmap.js';
+nimport { renderStats } from './stats.js';
+import { initControls, showSkeleton, showError, showEmpty, resolveYear } from './controls.js';
 import { initPalette } from './palette.js';
-import { selectYear } from './calendar.js';
-import { renderStats } from './stats.js';
 import { bindTooltip } from './tooltip.js';
 
-async function init() {
+export async function loadJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' pour ' + url);
+  return res.json();
+}
+
+function renderYear(year) {
+  state.year = year;
+  document.getElementById('year-title').textContent = 'Année ' + year;
+  document.getElementById('year-view').hidden = false;
+  renderHeatmap(year);
+  renderStats(year);
+}
+
+async function bootstrap() {
   showSkeleton(true);
   try {
-    const [config, data] = await Promise.all([loadJson('config.json'), loadJson('data.json')]);
+    const config = await loadJson('config.json');
+    const data = await loadJson('data.json');
     state.config = config;
     state.data = data;
-    state.years = Object.keys(data).sort();
-    if (!state.years.length) {
-      showEmpty(true);
-      showSkeleton(false);
+    const urlYear = new URLSearchParams(window.location.search).get('annee');
+    const year = resolveYear(urlYear, config, data);
+    if (!year) {
+      showEmpty(true, urlYear);
       return;
     }
-    const savedYear = Number(localStorage.getItem('annee'));
-    state.year = state.years.map(Number).includes(savedYear)
-      ? savedYear
-      : Number(state.years[state.years.length - 1]);
-    initTheme();
-    initDensity();
+    initControls();
     initPalette();
     bindTooltip();
-    selectYear(state.year);
+    renderYear(year);
     showSkeleton(false);
   } catch (err) {
     showError(err);
   }
 }
 
-document.addEventListener('DOMContentLoaded', init);
+bootstrap();

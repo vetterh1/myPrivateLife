@@ -1,27 +1,15 @@
-// tooltip.js — infobulle au survol des cellules.
-import { $ } from './dom.js';
-import { state } from './store.js';
-import { eventsFor } from './calendar.js';
-
 export function bindTooltip() {
-  const tip = $('#tooltip');
-  const view = $('#year-view');
-  if (!tip || !view) return;
-  view.addEventListener('mouseover', (e) => {
-    const cell = e.target.closest('.cell');
-    if (!cell || !cell.getAttribute('data-key')) {
-      tip.hidden = true;
-      return;
-    }
-    const ev = eventsFor(state.year)[cell.getAttribute('data-key')];
-    if (!ev) {
-      tip.hidden = true;
-      return;
-    }
-    tip.textContent = `${cell.getAttribute('data-key')} — note ${ev.note} sur 3`;
+  const tip = document.getElementById('tooltip');
+  document.addEventListener('pointerover', (e) => {
+    const cell = e.target.closest ? e.target.closest('.cell') : null;
+    if (!cell || !cell.dataset.tip) { tip.hidden = true; return; }
+    tip.textContent = cell.dataset.tip;
     tip.hidden = false;
+    const r = cell.getBoundingClientRect();
+    tip.style.left = r.left + 'px';
+    tip.style.top = (r.bottom + 6) + 'px';
   });
-  view.addEventListener('mouseleave', () => {
-    tip.hidden = true;
+  document.addEventListener('pointerout', (e) => {
+    if (e.target.closest && e.target.closest('.cell')) tip.hidden = true;
   });
 }

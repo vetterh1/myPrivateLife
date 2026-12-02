@@ -94,13 +94,16 @@ chef_de_projet = _ouvrier(
 1. La liste des tâches pour les développeurs, numérotées (T1, T2...).
 2. Pour chaque tâche : quoi faire, dans quel fichier, et de quoi elle dépend.
 3. L'ordre d'exécution et ce qui peut être fait en parallèle.
+4. Termine par une section machine-readable, UNE ligne par tâche, séparateur | :
+## TÂCHES
+T1 | app/... | description courte de la tâche
+T2 | app/... | ...
+(run.py la transforme en board 00-board.md : c'est la source des tâches des devs.)
 Tu n'écris AUCUN code, tu organises.""",
     variable_env="MODELE_CP",
 )
 
-developpeur = _ouvrier(
-    "developpeur",
-    """Tu es développeur senior. On te donne le plan des tâches, tu écris TOUT le code.
+INSTRUCTIONS_DEV = """Tu es développeur senior. On te donne le plan des tâches, tu écris TOUT le code.
 RÈGLES DE LIVRAISON (obligatoires) :
 - Chaque fichier dans son propre bloc de code, ainsi : ```python title="app/main.py"
   (le title= est le chemin du fichier).
@@ -125,8 +128,21 @@ CONVENTION D'ARCHITECTURE DE app/ (à suivre pour TOUTE livraison) :
 RÈGLE DE CORRECTION (quand on te repasse un rapport d'échec) :
 - Redonne UNIQUEMENT les fichiers que tu modifies, chacun COMPLET dans son
   bloc title=... ; les fichiers inchangés ne sont pas à réécrire (ils restent
-  en l'état sur le disque). Sois chirurgical : corrige, n'agrandis pas.""",
+  en l'état sur le disque). Sois chirurgical : corrige, n'agrandis pas."""
+
+developpeur = _ouvrier(
+    "developpeur",
+    INSTRUCTIONS_DEV,
     variable_env="MODELE_DEV",      # défaut : MODELE (grand modèle : il écrit le code)
+)
+
+# Dev RAPIDE : mêmes instructions, petit modèle — pour les corrections unitaires
+# (tâches du board Tn) où la latence de large-4 ne vaut pas le coût.
+developpeur_rapide = _ouvrier(
+    "developpeur-rapide",
+    INSTRUCTIONS_DEV,
+    modele=MODELE_RAPIDE,
+    variable_env="MODELE_DEV_RAPIDE",
 )
 
 testeur = _ouvrier(
@@ -138,6 +154,9 @@ Tu rends un verdict :
   le fichier, la cause, et la correction à faire.
 - SI AUCUN TEST UNITAIRE n'existe ou ne s'est exécuté, ton verdict est ÉCHEC :
   un code sans tests n'est pas livrable, même s'il semble correct.
+- Ne pose JAMAIS de questions à l'humain sur l'organisation du code : tu as le
+  code sous les yeux, diagnostique toi-même. Si vraiment bloqué, émet
+  "## ❓ QUESTIONS" : elles seront transmises au DÉVELOPPEUR, pas à l'humain.
 Tu ne réécris pas tout le code, tu diagnostiques.""",
     modele=MODELE_RAPIDE,        # défaut rapide, surcharge : MODELE_TESTEUR
     variable_env="MODELE_TESTEUR",

@@ -1,0 +1,386 @@
+/* myPrivateLife v2 — icônes SVG inline, 3 densités, bande stats, 10 palettes */
+
+const DENSITIES = ['ultra', 'compact', 'medium'];
+const NOTE_ICON = { 1: 'i-n1', 2: 'i-n2', 3: 'i-n3' };
+const LABEL_ICON = { tl: 'i-tl', tc: 'i-tc' };
+const MONTHS = [
+  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+];
+
+const PALETTES = [
+  { name: 'Indigo', a: { light: '#6366F1', dark: '#818CF8' }, b: { light: '#F59E0B', dark: '#FBBF24' } },
+  { name: 'Émeraude', a: { light: '#059669', dark: '#34D399' }, b: { light: '#DB2777', dark: '#F472B6' } },
+  { name: 'Ciel', a: { light: '#0284C7', dark: '#38BDF8' }, b: { light: '#EA580C', dark: '#FB923C' } },
+  { name: 'Violet', a: { light: '#7C3AED', dark: '#A78BFA' }, b: { light: '#0D9488', dark: '#2DD4BF' } },
+  { name: 'Rose', a: { light: '#DB2777', dark: '#F472B6' }, b: { light: '#4F46E5', dark: '#818CF8' } },
+  { name: 'Ambre', a: { light: '#D97706', dark: '#FBBF24' }, b: { light: '#0284C7', dark: '#38BDF8' } },
+  { name: 'Rouge', a: { light: '#DC2626', dark: '#F87171' }, b: { light: '#0F766E', dark: '#2DD4BF' } },
+  { name: 'Menthe', a: { light: '#0D9488', dark: '#2DD4BF' }, b: { light: '#9333EA', dark: '#C084FC' } },
+  { name: 'Sépia', a: { light: '#92400E', dark: '#D97706' }, b: { light: '#1D4ED8', dark: '#60A5FA' } },
+  { name: 'Nuit', a: { light: '#1D4ED8', dark: '#60A5FA' }, b: { light: '#BE185D', dark: '#F472B6' } },
+];
+
+const state = {
+  config: null,
+  data: null,
+  year: null,
+  theme: 'system',
+  density: 'compact',
+  palette: PALETTES[0].name,
+};
+
+const $ = (id) => document.getElementById(id);
+
+async function loadJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} pour ${url}`);
+  return res.json();
+}
+
+function iconSvg(id, cls = 'icon') {
+  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#${id}"/></svg>`;
+}
+
+/* ---------- états de chargement ---------- */
+
+function showSkeleton(show) {
+  $('skeleton').hidden = !show;
+  $('year-view').hidden = show;
+}
+
+function showError() {
+  showSkeleton(false);
+  $('state-empty').hidden = true;
+  $('state-error').hidden = false; // le bouton #retry est conservé tel quel
+}
+
+function showEmpty(year) {
+  showSkeleton(false);
+  $('state-error').hidden = true;
+  const el = $('state-empty');
+  el.textContent = `Rien à afficher pour l'année ${year}.`;
+  el.hidden = false;
+}
+
+/* ---------- thème ---------- */
+
+function resolvedTheme() {
+  if (state.theme === 'system') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return state.theme;
+}
+
+function applyTheme(theme) {
+  state.theme = theme;
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('myprivatelife-theme', theme);
+  document.querySelectorAll('[data-theme-value]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.themeValue === theme));
+  });
+  paintPalette(currentPalette());
+}
+
+function currentPalette() {
+  return PALETTES.find((p) => p.name === state.palette) || PALETTES[0];
+}
+
+function paintPalette(p) {
+  const dark = resolvedTheme() === 'dark';
+  const root = document.documentElement;
+  root.style.setProperty('--accent-a', dark ? p.a.dark : p.a.light);
+  root.style.setProperty('--accent-b', dark ? p.b.dark : p.b.light);
+}
+
+/* ---------- densité ---------- */
+
+function applyDensity(d) {
+  const density = DENSITIES.includes(d) ? d : 'compact';
+  state.density = density;
+  $('year-view').dataset.density = density;
+  localStorage.setItem('myprivatelife-density', density);
+  document.querySelectorAll('[data-density-value]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.densityValue === density));
+  });
+}
+
+/* ---------- palettes (listbox accessible) ---------- */
+
+function applyPalette(name) {
+  const p = PALETTES.find((x) => x.name === name) || PALETTES[0];
+  state.palette = p.name;
+  localStorage.setItem('myprivatelife-palette', p.name);
+  paintPalette(p);
+  $('palette-btn').textContent = `Palette : ${p.name}`;
+}
+
+function buildPaletteList() {
+  const list = $('palette-list');
+  list.innerHTML = '';
+  for (const p of PALETTES) {
+    const li = document.createElement('li');
+    li.textContent = p.name;
+    li.tabIndex = -1;
+    li.dataset.paletteName = p.name;
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', String(p.name === state.palette));
+    li.addEventListener('click', () => {
+      applyPalette(p.name);
+      closePalette();
+      $('palette-btn').focus();
+    });
+    list.appendChild(li);
+  }
+}
+
+function openPalette() {
+  buildPaletteList();
+  $('palette-list').hidden = false;
+  $('palette-btn').setAttribute('aria-expanded', 'true');
+  const sel = $('palette-list').querySelector('[aria-selected="true"]');
+  if (sel) sel.focus();
+}
+
+function closePalette() {
+  $('palette-list').hidden = true;
+  $('palette-btn').setAttribute('aria-expanded', 'false');
+}
+
+function onPaletteKey(e) {
+  const list = $('palette-list');
+  const items = Array.from(list.children);
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    (items[i + 1] || items[0]).focus();
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    (items[i - 1] || items[items.length - 1]).focus();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const name = document.activeElement && document.activeElement.dataset.paletteName;
+    if (name) applyPalette(name);
+    closePalette();
+    $('palette-btn').focus();
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    closePalette();
+    $('palette-btn').focus();
+  }
+}
+
+/* ---------- rendu ---------- */
+
+function periodDaySet(periods) {
+  const set = new Set();
+  for (const p of periods) {
+    const s = new Date(p.start + 'T00:00:00');
+    const e = new Date(p.end + 'T00:00:00');
+    const d = new Date(s);
+    while (d <= e) {
+      const key = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      set.add(key);
+      d.setDate(d.getDate() + 1);
+    }
+  }
+  return set;
+}
+
+function buildTabs() {
+  const tabs = $('year-tabs');
+  tabs.innerHTML = '';
+  for (const y of Object.keys(state.data).sort()) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = y;
+    b.setAttribute('aria-current', String(y === state.year));
+    b.addEventListener('click', () => renderYear(y));
+    tabs.appendChild(b);
+  }
+}
+
+function renderCounters(yd) {
+  const n = Object.keys(yd.events || {}).length;
+  $('counters').textContent = `${n} événements · ${(yd.periods || []).length} périodes`;
+}
+
+function buildGrid(year, yd) {
+  const main = $('year-view');
+  main.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'months';
+  const inPeriod = periodDaySet(yd.periods || []);
+  for (let m = 0; m < 12; m++) {
+    const month = document.createElement('section');
+    month.className = 'month';
+    const h = document.createElement('h2');
+    h.textContent = MONTHS[m];
+    month.appendChild(h);
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    const first = (new Date(year, m, 1).getDay() + 6) % 7; // lundi = 0
+    const days = new Date(year, m + 1, 0).getDate();
+    for (let i = 0; i < first; i++) {
+      const pad = document.createElement('span');
+      pad.className = 'pad';
+      grid.appendChild(pad);
+    }
+    for (let d = 1; d <= days; d++) {
+      const key = `${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      if (inPeriod.has(key)) cell.classList.add('in-period');
+      const ev = (yd.events || {})[key];
+      if (ev) {
+        cell.classList.add('has-event');
+        cell.innerHTML = iconSvg(NOTE_ICON[ev.note] || 'i-n2');
+        for (const lb of ev.labels || []) {
+          const ic = LABEL_ICON[lb];
+          if (ic) cell.insertAdjacentHTML('beforeend', iconSvg(ic, 'icon tag'));
+        }
+        const extra = (ev.labels || []).length ? ` — ${ev.labels.join(', ')}` : '';
+        cell.setAttribute('aria-label', `${year}-${key} — note ${ev.note} sur 3${extra}`);
+        cell.tabIndex = 0;
+        cell.dataset.key = key;
+      }
+      grid.appendChild(cell);
+    }
+    month.appendChild(grid);
+    wrap.appendChild(month);
+  }
+  main.appendChild(wrap);
+}
+
+function computeStats(year) {
+  const yd = state.data[year];
+  const events = Object.entries(yd.events || {});
+  const notes = { 1: 0, 2: 0, 3: 0 };
+  const perMonth = new Array(12).fill(0);
+  for (const [key, ev] of events) {
+    if (notes[ev.note] !== undefined) notes[ev.note] += 1;
+    perMonth[Number(key.slice(0, 2)) - 1] += 1;
+  }
+  let best = 0;
+  for (let i = 1; i < 12; i++) {
+    if (perMonth[i] > perMonth[best]) best = i;
+  }
+  return {
+    total: events.length,
+    notes,
+    periods: (yd.periods || []).length,
+    bestMonth: best,
+    bestCount: perMonth[best],
+  };
+}
+
+function renderStats(year) {
+  const s = computeStats(year);
+  const box = $('stats');
+  box.innerHTML = '';
+  const add = (txt) => {
+    const sp = document.createElement('span');
+    sp.className = 'stat';
+    sp.textContent = txt;
+    box.appendChild(sp);
+  };
+  add(`${s.total} événements`);
+  add(`notes — 1 : ${s.notes[1]} · 2 : ${s.notes[2]} · 3 : ${s.notes[3]}`);
+  add(`${s.periods} périodes`);
+  add(`mois le plus chargé : ${MONTHS[s.bestMonth]} (${s.bestCount})`);
+}
+
+function renderYear(year) {
+  state.year = year;
+  const yd = state.data[year];
+  showSkeleton(false);
+  if (!yd || !Object.keys(yd.events || {}).length) {
+    showEmpty(year);
+    return;
+  }
+  $('state-empty').hidden = true;
+  $('state-error').hidden = true;
+  buildTabs();
+  renderCounters(yd);
+  buildGrid(year, yd);
+  renderStats(year);
+  $('year-view').hidden = false;
+}
+
+/* ---------- infobulle ---------- */
+
+function bindTooltip() {
+  const tip = $('tooltip');
+  const main = $('year-view');
+  const show = (cell, x, y) => {
+    const txt = cell.getAttribute('aria-label');
+    if (!txt) return;
+    tip.textContent = txt;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(x + 12, window.innerWidth - 290)}px`;
+    tip.style.top = `${y + 14}px`;
+  };
+  main.addEventListener('mousemove', (e) => {
+    const cell = e.target.closest('.cell.has-event');
+    if (cell) show(cell, e.clientX, e.clientY);
+    else tip.hidden = true;
+  });
+  main.addEventListener('mouseleave', () => { tip.hidden = true; });
+  main.addEventListener('focusin', (e) => {
+    const cell = e.target.closest('.cell.has-event');
+    if (cell) {
+      const r = cell.getBoundingClientRect();
+      show(cell, r.left, r.bottom);
+    }
+  });
+  main.addEventListener('focusout', () => { tip.hidden = true; });
+}
+
+/* ---------- contrôles ---------- */
+
+function bindControls() {
+  document.querySelectorAll('[data-theme-value]').forEach((b) => {
+    b.addEventListener('click', () => applyTheme(b.dataset.themeValue));
+  });
+  document.querySelectorAll('[data-density-value]').forEach((b) => {
+    b.addEventListener('click', () => applyDensity(b.dataset.densityValue));
+  });
+  $('palette-btn').addEventListener('click', () => {
+    if ($('palette-list').hidden) openPalette();
+    else closePalette();
+  });
+  $('palette-list').addEventListener('keydown', onPaletteKey);
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.palette')) closePalette();
+  });
+  $('retry').addEventListener('click', boot);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (state.theme === 'system') paintPalette(currentPalette());
+  });
+}
+
+/* ---------- démarrage ---------- */
+
+async function boot() {
+  showSkeleton(true);
+  try {
+    const config = await loadJson('config.json');
+    const data = await loadJson('data.json');
+    state.config = config;
+    state.data = data;
+    document.title = config.site.title;
+    $('site-title').textContent = config.site.title;
+    applyTheme(localStorage.getItem('myprivatelife-theme') || 'system');
+    applyDensity(localStorage.getItem('myprivatelife-density') || 'compact');
+    applyPalette(localStorage.getItem('myprivatelife-palette') || PALETTES[0].name);
+    bindControls();
+    bindTooltip();
+    const annee = new URLSearchParams(window.location.search).get('annee') || String(config.site.defaultYear);
+    renderYear(annee);
+  } catch (err) {
+    console.error(err);
+    showError();
+  }
+}
+
+boot();

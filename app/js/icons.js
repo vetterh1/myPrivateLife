@@ -1,6 +1,19 @@
-// icons.js — icônes SVG inline et libellés d'accessibilité.
-export const LABEL_ICON = { tl: 'Poing levé — présent la journée', tc: 'Main ouverte — astreinte', n1: 'Note 1 sur 3', n2: 'Note 2 sur 3', n3: 'Note 3 sur 3' };
+export const LABEL_ICON = { tl: 'i-tl', tc: 'i-tc' };
 
-export function iconSvg(id, cls = '') {
-  return `<svg class="icon${cls ? ' ' + cls : ''}" aria-hidden="true" focusable="false"><use href="#${id}"/></svg>`;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export function iconSvg(id, cls = 'icon') {
+  const s = document.createElementNS(SVG_NS, 'svg');
+  s.setAttribute('class', cls);
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<use href="#' + id + '"/>';
+  return s;
+}
+
+export function noteIcon(note) {
+  return iconSvg('i-n' + note);
+}
+
+export function labelIcon(label) {
+  return iconSvg(LABEL_ICON[label] || 'i-n2');
 }

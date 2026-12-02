@@ -1,91 +1,69 @@
-<!doctype html>
-<html lang="fr" data-theme="light">
+<!DOCTYPE html>
+<html lang="fr" data-theme="system">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>myPrivateLife · 2026</title>
-  <meta name="description" content="Vue annuelle d'activités personnelles — événements notés et périodes.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%236366F1'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>myPrivateLife</title>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Symboles SVG inline (delta v2) : aucune police d'icônes, aucune dépendance externe.
-       Les cellules, la légende et le tooltip y font référence via <use href="#...">. -->
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <defs>
-      <path id="star" d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27z"/>
-      <symbol id="i-n1" viewBox="0 0 24 24"><use href="#star" transform="translate(1.2 1.65) scale(0.9)"/></symbol>
-      <symbol id="i-n2" viewBox="0 0 24 24"><use href="#star" transform="translate(-0.06 6.48) scale(0.48)"/><use href="#star" transform="translate(12.54 6.48) scale(0.48)"/></symbol>
-      <symbol id="i-n3" viewBox="0 0 24 24"><use href="#star" transform="translate(0.22 8.09) scale(0.34)"/><use href="#star" transform="translate(7.92 8.09) scale(0.34)"/><use href="#star" transform="translate(15.62 8.09) scale(0.34)"/></symbol>
-      <symbol id="i-tl" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17v-6.5a1.75 2.6 0 0 1 3.5 0 1.75 2.6 0 0 1 3.5 0 1.75 2.6 0 0 1 3.5 0 1.75 2.6 0 0 1 3.5 0V17a3.2 3.2 0 0 1-3.2 3.2H8.2A3.2 3.2 0 0 1 5 17Z"/><path d="M5 13.6c2 .9 4.1.9 6.1 0"/></g></symbol>
-      <symbol id="i-tc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(12 11.5) scale(0.85) translate(-12 -12)"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g><path d="M5.5 22.8c2.2-1 4.3-1 6.5 0 2.2 1 4.3 1 6.5 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".55"/></symbol>
-    </defs>
-  </svg>
-
-  <header class="app-header">
-    <div class="brand">
-      <h1 id="site-title">myPrivateLife</h1>
-      <span id="year-label" class="year-label">2026</span>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-n1" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="currentColor" opacity="0.35"/></symbol>
+    <symbol id="i-n2" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="currentColor" opacity="0.65"/></symbol>
+    <symbol id="i-n3" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="currentColor"/></symbol>
+    <symbol id="i-tl" viewBox="0 0 16 16"><path d="M4 2h8v3H9.5v9h-3V5H4z" fill="currentColor"/></symbol>
+    <symbol id="i-tc" viewBox="0 0 16 16"><path d="M3 9a5 5 0 0 1 10 0v5H9.5V9a1.5 1.5 0 0 0-3 0v5H3z" fill="currentColor"/></symbol>
+    <symbol id="star" viewBox="0 0 16 16"><path d="M8 1l2.1 4.6 5 .5-3.8 3.3 1.1 4.9L8 11.6 3.6 14.3l1.1-4.9L1 6.1l5-.5z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+<header class="topbar">
+  <h1>myPrivateLife</h1>
+  <nav id="year-tabs" aria-label="Années"></nav>
+  <p id="counters" aria-live="polite"></p>
+  <div class="controls">
+    <div class="group" role="group" aria-label="Thème">
+      <button type="button" data-theme-value="light">Clair</button>
+      <button type="button" data-theme-value="system">Système</button>
+      <button type="button" data-theme-value="dark">Sombre</button>
     </div>
-    <p id="counters" class="counters" aria-live="polite"></p>
-    <div class="header-controls">
-      <nav id="year-tabs" class="year-tabs" aria-label="Choisir une année"></nav>
-      <div class="palette-picker">
-        <button id="palette-button" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Palette de couleurs">
-          <span class="sw" id="palette-sw-a"></span><span class="sw" id="palette-sw-b"></span>
-          <span id="palette-name"></span>&nbsp;▾
-        </button>
-        <ul id="palette-list" class="palette-list" role="listbox" aria-label="Choisir une palette" hidden></ul>
-      </div>
-      <div class="density-switch" role="group" aria-label="Densité de la grille">
-        <button type="button" data-density-value="ultra" title="Ultra compacte" aria-label="Densité ultra compacte" aria-pressed="false">▪</button>
-        <button type="button" data-density-value="compact" title="Compacte" aria-label="Densité compacte" aria-pressed="true">▪▪</button>
-        <button type="button" data-density-value="medium" title="Moyenne" aria-label="Densité moyenne" aria-pressed="false">▪▪▪</button>
-      </div>
-      <div class="theme-switch" role="group" aria-label="Thème d'affichage">
-        <button type="button" data-theme-value="light" title="Jour" aria-pressed="false">☀</button>
-        <button type="button" data-theme-value="system" title="Système" aria-pressed="true">◐</button>
-        <button type="button" data-theme-value="dark" title="Nuit" aria-pressed="false">☾</button>
-      </div>
+    <div class="group" role="group" aria-label="Densité">
+      <button type="button" data-density-value="ultra">Ultra</button>
+      <button type="button" data-density-value="compact">Compacte</button>
+      <button type="button" data-density-value="medium">Moyenne</button>
     </div>
-  </header>
-
-  <section id="stats" class="stats" aria-label="Statistiques de l'année" aria-live="polite"></section>
-
-  <main id="main" data-density="compact">
-    <section id="state-loading" class="state" aria-busy="true">
-      <div id="skeleton" class="skeleton"></div>
+    <div class="palette">
+      <button type="button" id="palette-btn" aria-haspopup="listbox" aria-expanded="false">
+        <span id="palette-label">Palette</span>&nbsp;: <span id="palette-name">Indigo</span>
+      </button>
+      <ul id="palette-list" role="listbox" aria-label="Palettes de couleurs" hidden></ul>
+    </div>
+  </div>
+</header>
+<main id="app" data-density="compact">
+  <div id="state-loading" hidden aria-busy="true"></div>
+  <div id="skeleton" hidden aria-busy="true"></div>
+  <div id="state-error" role="alert" hidden>
+    <p id="error-detail"></p>
+    <button id="btn-retry" type="button">Réessayer</button>
+  </div>
+  <div id="state-empty" hidden>
+    <p id="empty-year"></p>
+  </div>
+  <section id="year-view" hidden>
+    <h2 id="year-title"></h2>
+    <section id="stats" aria-label="Statistiques de l'année"></section>
+    <div id="heatmap" class="heatmap"></div>
+    <section class="legend" aria-label="Légende">
+      <span class="item"><svg class="icon" aria-hidden="true"><use href="#i-n1"/></svg> note 1</span>
+      <span class="item"><svg class="icon" aria-hidden="true"><use href="#i-n2"/></svg> note 2</span>
+      <span class="item"><svg class="icon" aria-hidden="true"><use href="#i-n3"/></svg> note 3</span>
+      <span class="item"><svg class="icon" aria-hidden="true"><use href="#i-tl"/></svg> tl</span>
+      <span class="item"><svg class="icon" aria-hidden="true"><use href="#i-tc"/></svg> tc</span>
     </section>
-
-    <section id="state-error" class="state" hidden>
-      <p>⚠ <code>data.json</code> introuvable ou illisible — le fichier doit être publié avec le site.</p>
-      <p class="detail"><code id="error-detail"></code></p>
-      <button id="btn-retry" type="button">Réessayer</button>
-    </section>
-
-    <section id="state-empty" class="state" hidden>
-      <p><strong id="empty-year"></strong></p>
-      <p>Aucune donnée pour l'instant.</p>
-    </section>
-
-    <section id="year-view" hidden>
-      <div id="months" class="months"></div>
-    </section>
-  </main>
-
-  <footer class="legend" aria-label="Légende">
-    <span class="item"><span class="cell demo"></span> jour vide</span>
-    <span class="item"><svg class="licon" aria-hidden="true"><use href="#i-n1"/></svg> note 1</span>
-    <span class="item"><svg class="licon" aria-hidden="true"><use href="#i-n2"/></svg> note 2</span>
-    <span class="item"><svg class="licon" aria-hidden="true"><use href="#i-n3"/></svg> note 3</span>
-    <span class="item"><svg class="licon" aria-hidden="true"><use href="#i-tl"/></svg> Toast L</span>
-    <span class="item"><svg class="licon" aria-hidden="true"><use href="#i-tc"/></svg> Toast C</span>
-    <span class="item"><span class="badge demo-badge">x</span> autre label</span>
-    <span class="item"><span class="pchip"></span> période</span>
-    <span class="item"><span class="cell demo in-period"><svg class="licon" aria-hidden="true"><use href="#i-n2"/></svg></span> superposé</span>
-  </footer>
-
-  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
-  <script type="module" src="js/main.js"></script>
+  </section>
+</main>
+<div id="tooltip" role="tooltip" hidden></div>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

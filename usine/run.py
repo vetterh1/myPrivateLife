@@ -46,6 +46,19 @@ try:
 except ImportError:
     sys.exit("Il manque une dépendance : pip install mistralai-agents")
 
+
+def notifier(titre):
+    """Notification macOS + son : prévient que run.py attend une saisie humaine
+    (gate ou question d'agent). Appelée juste avant chaque input() bloquant."""
+    titre = titre.replace('"', "'")
+    try:
+        subprocess.run(
+            ["osascript", "-e",
+             f'display notification "{titre}" with title "Dark Factory" sound name "Glass"'],
+            capture_output=True, timeout=5)
+    except Exception:
+        pass
+
 # ---------------------------------------------------------------------------
 # La sonde de liaison : "api.mistral.ai répond-il toujours ?"
 # Appel HTTPS direct (stdlib uniquement, aucune dépendance à la librairie
@@ -67,6 +80,7 @@ MAX_ESSAIS_AGENT = 3
 BATTEMENT = 30                                              # secondes entre deux battements
 DUREE_MAX_APPEL = int(os.environ.get("DUREE_MAX_APPEL", "420"))        # garde-fou anti-blocage
 DUREE_MAX_DEV = int(os.environ.get("DUREE_MAX_DEV", "900"))           # le dev écrit beaucoup : plus de marge
+DUREE_MAX_CORRECTION = int(os.environ.get("DUREE_MAX_CORRECTION", "600"))  # une correction tronquée ne produit aucun fichier : échouer vite et relancer
 MAX_TENTATIVES_TESTS = int(os.environ.get("MAX_TENTATIVES", "3"))     # tours dev/tests au total
 
 # `python usine/run.py --reprendre` : réutilise les étapes déjà validées dans etapes/
@@ -412,7 +426,7 @@ def historique_iterations(dossier_courant, taille=600):
         if not d.is_dir() or d == dossier_courant:
             continue
         rapports = sorted(d.glob("06b-rapport-tests-tentative-*.md"))
-        corrections = sorted(d.glob("06c-correction-tentative-*.md"))
+        corrections = sorted(d.glob("06c-correction-*.md"))
         if not rapports and not corrections:
             continue
         bloc = [f"### itération {d.name}"]
@@ -446,6 +460,91 @@ def historique_existant(motif="06b-rapport-tests-tentative-*.md", dossier=None):
     for _, p in sorted(fichiers):
         rapports.append(p.read_text(encoding="utf-8"))
     return rapports
+
+
+# ---------------------------------------------------------------------------
+# Le BOARD façon Jira : etapes/<version>/00-board.md
+# Le fichier EST la vérité de l'avancement : à chaque action d'un dev ou d'un
+# testeur, son statut y est réécrit. Au démarrage, run.py relit le board pour
+# savoir où recommencer. Statuts : todo, questions needed, ready for dev,
+# in dev, ready for test, in test, done.
+# ---------------------------------------------------------------------------
+STATUTS_BOARD = ["todo", "questions needed", "ready for dev", "in dev",
+                "ready for test", "in test", "done"]
+BOARD_FICHIER = "00-board.md"
+
+
+def _cellule(texte):
+    return (texte or "").replace("|", "/").replace("\n", " ").strip()
+
+
+def taches_depuis_rapport(texte):
+    """Extrait les tâches d'un plan (chef de projet) ou d'un rapport (testeur) :
+    section '## TÂCHES' (lignes 'T1 | fichier | description'), sinon repli sur
+    les lignes de tableau markdown dont la 1re cellule contient un chemin app/."""
+    taches = []
+    if texte and "## TÂCHES" in texte:
+        section = texte.split("## TÂCHES", 1)[1]
+        for ligne in section.splitlines():
+            morceaux = [m.strip() for m in ligne.strip().split("|")]
+            if len(morceaux) >= 3 and re.fullmatch(r"T\d+", morceaux[0]):
+                taches.append({"id": morceaux[0], "fichier": morceaux[1],
+                               "tache": " / ".join(morceaux[2:])})
+        if taches:
+            return taches
+    for ligne in (texte or "").splitlines():
+        if not ligne.strip().startswith("|"):
+            continue
+        cellules = [c.strip() for c in ligne.strip().strip("|").split("|")]
+        if len(cellules) >= 2 and "app/" in cellules[0] and not set(cellules[0]) <= set("-: "):
+            desc = " / ".join(c for c in cellules[1:] if c and not set(c) <= set("-: "))
+            taches.append({"id": f"T{len(taches) + 1}",
+                           "fichier": cellules[0].strip("*` "),
+                           "tache": desc[:250]})
+    return taches
+
+
+def lire_board(dossier):
+    """Relit le board -> liste de dicts {id, statut, fichier, tache, note}."""
+    chemin = (dossier if dossier is not None else V1) / BOARD_FICHIER
+    if not chemin.is_file():
+        return []
+    taches = []
+    for ligne in chemin.read_text(encoding="utf-8").splitlines():
+        if not ligne.strip().startswith("|"):
+            continue
+        cellules = [c.strip() for c in ligne.strip().strip("|").split("|")]
+        if len(cellules) < 4 or cellules[0] == "ID" or set(cellules[0]) <= set("-: "):
+            continue
+        taches.append({"id": cellules[0], "statut": cellules[1], "fichier": cellules[2],
+                       "tache": cellules[3], "note": cellules[4] if len(cellules) > 4 else ""})
+    return taches
+
+
+def ecrire_board(dossier, taches):
+    racine = dossier if dossier is not None else V1
+    lignes = ["# Board", "",
+              "| ID | Statut | Fichier | Tâche | Note |",
+              "|----|--------|---------|-------|------|"]
+    for t in taches:
+        lignes.append("| {} | {} | {} | {} | {} |".format(
+            _cellule(t["id"]), _cellule(t["statut"]), _cellule(t.get("fichier", "")),
+            _cellule(t["tache"]), _cellule(t.get("note", ""))))
+    (racine / BOARD_FICHIER).write_text("\n".join(lignes) + "\n", encoding="utf-8")
+
+
+def changer_statut(dossier, id_tache, statut, note=None):
+    """Met à jour UNE tâche dans le fichier board (appelé à chaque action)."""
+    if statut not in STATUTS_BOARD:
+        raise ValueError(f"statut inconnu : {statut}")
+    taches = lire_board(dossier)
+    for t in taches:
+        if t["id"] == id_tache:
+            t["statut"] = statut
+            if note:
+                t["note"] = (t["note"] + " ; " + note).strip(" ;") if t["note"] else note
+    ecrire_board(dossier, taches)
+    print(f"   📋 {id_tache} -> {statut}" + (f" ({note})" if note else ""))
 
 
 # ---------------------------------------------------------------------------
@@ -529,6 +628,7 @@ async def demander(agent, prompt, titre, essais=MAX_ESSAIS_AGENT, duree_max=None
             continue
         if texte and texte.strip():
             print(f"✅ {titre} : réponse reçue ({len(texte)} caractères, {secondes} s)")
+            notifier(f"✅ {titre} a terminé ({secondes} s)")
             return texte
         print(f"   ⚠ réponse vide de {titre} (essai {essai}/{essais}), on réessaie...")
     raise RuntimeError(f"{titre} n'a pas répondu après {essais} essais. "
@@ -557,6 +657,7 @@ async def tourner_avec_questions(agent, prompt, titre, duree_max=None, images=No
         print("L'AGENT A DES QUESTIONS POUR TOI :")
         print("=" * 60)
         print(questions)
+        notifier("L'agent a des questions pour toi")
         reponses = input(
             "\nTes réponses (une par question, séparées par ' ; ') "
             "ou 'r' pour relancer sans rien changer : "
@@ -579,6 +680,7 @@ def questions_si_presentes(texte):
     print("LE TESTEUR A DES QUESTIONS POUR TOI :")
     print("=" * 60)
     print(questions)
+    notifier("Le testeur a des questions pour toi")
     reponses = input(
         "\nTes réponses (une par question, séparées par ' ; ') "
         "ou 'r' pour lancer la correction sans précision : "
@@ -586,6 +688,14 @@ def questions_si_presentes(texte):
     if not reponses or reponses.lower() == "r":
         return None
     return reponses
+
+
+def extraire_questions(texte):
+    """Le bloc '## ❓ QUESTIONS' d'un texte, SANS interroger l'humain.
+    Sert à transmettre les questions du testeur au développeur."""
+    if not texte or MARQUEUR_QUESTIONS not in texte:
+        return ""
+    return texte.split(MARQUEUR_QUESTIONS, 1)[1].split("##")[0].strip()
 
 
 def gate(titre, texte):
@@ -596,6 +706,7 @@ def gate(titre, texte):
     print("=" * 60)
     apercu = texte if len(texte) <= 2500 else texte[:2500] + "\n\n(tronqué, tout est dans etapes/)"
     print(apercu)
+    notifier(f"GATE : {titre}")
     while True:
         rep = input("\nEntrée = valider | 'n' = faire corriger | 'q' = arrêter : ").strip().lower()
         if rep == "q":
@@ -706,8 +817,9 @@ async def cycle_tests(historique, deja_jouees, dossier=None):
         # brief, les analyses, le plan : c'était la principale cause de lenteur.
         texte_correction = await demander(
             ouvriers.developpeur,
-            "Voici les fichiers concernés par le rapport, avec leur contenu COMPLET actuel :\n"
-            f"{contexte_code(texte_testeur)}\n\n"
+            "Voici le code COMPLET de app/ (état actuel du disque ; l'app fait ~55 000 car., "
+            "le renvoyer en entier coûte moins cher que de deviner à l'aveugle) :\n"
+            f"{code_complet()}\n\n"
             + (f"CARNET DE BORD (déjà essayé, propose autre chose) :\n{memoire}\n\n" if memoire else "")
             + "RAPPORT DU TESTEUR :\n" + texte_testeur + "\n\n"
             + (f"PRÉCISIONS DE L'HUMAIN (décision finale, ne redemande pas) :\n{reponses_humain}\n\n"
@@ -718,15 +830,16 @@ async def cycle_tests(historique, deja_jouees, dossier=None):
             "les plus BLOQUANTS du rapport (les points cosmétiques attendront), et "
             "renvoie uniquement les fichiers que tu modifies, chacun complet dans "
             "son bloc ```title=...```.\n\n"
-            "EN PLUS DU CODE, commence ta réponse par une section PROSE (elle sert de "
-            "mémoire aux testeurs et développeurs des tours et itérations suivants, le "
-            "code seul ne suffit pas) :\n"
+            "EN PLUS DU CODE, commence ta réponse par une section PROSE COURTE (3 puces "
+            "maximum ; elle sert de mémoire aux testeurs et développeurs des tours et "
+            "itérations suivants, le code seul ne suffit pas) :\n"
             "## ✅ CHANGEMENTS\n"
             "- app/... : quoi exactement, et pourquoi (quel point du rapport cela adresse)\n"
             "## POURQUOI JE PENSE QUE C'EST BON\n"
             "- quels tests ou quelle vérification te font dire que c'est réglé maintenant.",
             "le développeur (correction)",
-            duree_max=DUREE_MAX_DEV,
+            essais=2,
+            duree_max=DUREE_MAX_CORRECTION,
         )
         ecrire_etape(f"06c-correction-tentative-{tentative}.md", texte_correction, dossier)
         # Le résumé prose de la correction rejoint le carnet de bord : le testeur
@@ -741,6 +854,150 @@ async def cycle_tests(historique, deja_jouees, dossier=None):
             print("   ⚠ le développeur n'a livré aucun fichier ce tour-ci "
                   "(peut-être jugeait-il qu'il n'y avait rien à corriger).")
     return verdict_ok
+
+
+async def cycle_tests_board(historique, deja_jouees, dossier):
+    """Boucle tests/corrections PILOTÉE PAR LE BOARD (itérations v2+) :
+    le rapport du testeur est découpé en tâches dans 00-board.md ; chaque
+    tâche est pickée par un appel dev dédié (in dev), vérifiée individuellement
+    par le testeur (in test), puis done. Chaque action réécrit le statut dans
+    le fichier. En reprise, le board indique où recommencer."""
+    racine = dossier if dossier is not None else V1
+    board = lire_board(racine)
+    if board:
+        # une interruption laisse des tâches "in dev"/"in test" : on les remet en amont
+        for t in board:
+            if t["statut"] == "in dev":
+                t["statut"] = "ready for dev"
+            elif t["statut"] == "in test":
+                t["statut"] = "ready for test"
+        ecrire_board(racine, board)
+        fait = sum(1 for t in board if t["statut"] == "done")
+        print(f"📋 Board repris : {fait}/{len(board)} tâches done, {len(board) - fait} restantes")
+    # Le quota compte les NOUVELLES tentatives de CE lancement : une reprise
+    # après interruption repart avec MAX_TENTATIVES_TESTS essais frais, même si
+    # l'historique contient déjà plus de tentatives que le quota.
+    for tentative in range(deja_jouees + 1, deja_jouees + 1 + MAX_TENTATIVES_TESTS):
+        board = lire_board(racine)
+        print(f"\n--- Exécution des tests (tentative {tentative}) ---")
+        resultat_tests = lancer_tests()
+        if len(resultat_tests) > 1800:
+            print(resultat_tests[:600])
+            print("   [... milieu tronqué ; le testeur, lui, reçoit la fin complète ...]")
+            print(resultat_tests[-1100:])
+        else:
+            print(resultat_tests)
+
+        memoire = carnet(historique)
+        contexte_memoire = (
+            "\n\nHISTORIQUE DES TOURS PRÉCÉDENTS (déjà testé/corrigé ; ne pas y revenir) :\n" + memoire
+            if memoire else ""
+        )
+        histo_cross = historique_iterations(dossier)
+        contexte_cross = (
+            "\n\nHISTORIQUE DES ITÉRATIONS PRÉCÉDENTES :\n" + histo_cross
+            if histo_cross else ""
+        )
+
+        texte_testeur = await demander(
+            ouvriers.testeur,
+            f"CODE SUR LE DISQUE (état réel ; fichiers de test montrés en premier) :\n{apercu_code()}\n\n"
+            f"FICHIERS DE TEST PRÉSENTS SUR LE DISQUE (vérification disque, indiscutable) :\n"
+            f"{tests_trouves()}\n\n"
+            f"CONTENU COMPLET DES FICHIERS DE TEST :\n{tests_complets()}\n\n"
+            f"RÉSULTAT DE L'EXÉCUTION DES TESTS :\n{resultat_tests}\n"
+            f"{contexte_memoire}"
+            f"{contexte_cross}\n\n"
+            "Découpe ton verdict en TÂCHES unitaires pour les devs, en terminant par une section "
+            "machine-readable, UNE ligne par tâche, séparateur | :\n"
+            "## TÂCHES\nT1 | app/... | problème + correction attendue\nT2 | ...\n"
+            "Quel est ton verdict ?",
+            "le testeur",
+        )
+        ecrire_etape(f"06b-rapport-tests-tentative-{tentative}.md", texte_testeur, dossier)
+        historique.append(texte_testeur)
+
+        if "✅" in texte_testeur:
+            for t in lire_board(racine):
+                if t["statut"] != "done":
+                    changer_statut(racine, t["id"], "done")
+            return True
+
+        # Les questions du testeur ne partent PAS à l'humain : elles sont
+        # transmises au développeur dans le prompt de chaque tâche.
+        questions_testeur = extraire_questions(texte_testeur)
+
+        # Créer / rafraîchir le board depuis le rapport du testeur
+        nouvelles = taches_depuis_rapport(texte_testeur)
+        if not board and nouvelles:
+            ecrire_board(racine, [{**n, "statut": "ready for dev"} for n in nouvelles])
+            print(f"📋 Board créé depuis le rapport : {len(nouvelles)} tâches")
+        elif nouvelles:
+            ids = {t["id"] for t in board}
+            for n in nouvelles:
+                if n["id"] not in ids:
+                    board.append({**n, "statut": "ready for dev"})
+            for t in board:
+                if t["statut"] in ("in dev", "in test"):
+                    t["statut"] = "ready for dev"
+            ecrire_board(racine, board)
+
+        # Passe DEV : une tâche = un appel dev dédié (pickup façon Jira)
+        for t in lire_board(racine):
+            if t["statut"] != "ready for dev":
+                continue
+            changer_statut(racine, t["id"], "in dev")
+            texte_correction = await demander(
+                ouvriers.developpeur_rapide,  # corrections unitaires : petit modèle, latence faible
+                "CODE COMPLET de app/ (état actuel du disque) :\n"
+                f"{code_complet()}\n\n"
+                + (f"CARNET DE BORD (déjà essayé, propose autre chose) :\n{memoire}\n\n" if memoire else "")
+                + f"RAPPORT DU TESTEUR :\n{texte_testeur}\n\n"
+                + (f"QUESTIONS DU TESTEUR (tranche-les dans ta correction, réponds dans ta prose) :\n"
+                   f"{questions_testeur}\n\n" if questions_testeur else "")
+                + f"## TÂCHE À RÉALISER (UNE SEULE) : {t['id']} | fichier : {t['fichier']} | {t['tache']}\n"
+                "Corrige UNIQUEMENT cette tâche. Renvoie uniquement les fichiers modifiés, "
+                "chacun COMPLET dans son bloc ```title=...```, précédés d'une section prose "
+                "de 3 puces max (## ✅ CHANGEMENTS).",
+                f"le développeur (correction {t['id']})",
+                essais=2,
+                duree_max=DUREE_MAX_CORRECTION,
+            )
+            ecrire_etape(f"06c-correction-{t['id']}-tentative-{tentative}.md", texte_correction, dossier)
+            fichiers = extraire_fichiers(texte_correction)
+            if fichiers:
+                ecrire_app(fichiers)
+            else:
+                print(f"   ⚠ aucun fichier livré pour {t['id']}")
+            resume_dev = extrait_prose_dev(texte_correction)
+            if resume_dev:
+                historique.append(f"Correction {t['id']} (résumé) :\n" + resume_dev)
+            changer_statut(racine, t["id"], "ready for test")
+
+        # Passe TEST : vérification individuelle de chaque tâche livrée
+        for t in lire_board(racine):
+            if t["statut"] != "ready for test":
+                continue
+            changer_statut(racine, t["id"], "in test")
+            resultat = lancer_tests()
+            verdict = await demander(
+                ouvriers.testeur,
+                f"Vérifie UNIQUEMENT la tâche {t['id']} : {t['tache']} "
+                f"(fichier concerné : {t['fichier']}).\n"
+                f"Résultat de l'exécution des tests :\n{resultat[-1500:]}\n\n"
+                "La tâche est-elle corrigée ? Termine par ✅ TÂCHE OK ou ❌ TÂCHE KO + la raison en une ligne.",
+                f"le testeur (vérif {t['id']})",
+            )
+            if "✅" in verdict:
+                changer_statut(racine, t["id"], "done", f"OK tentative {tentative}")
+            else:
+                changer_statut(racine, t["id"], "ready for dev",
+                               f"KO tentative {tentative} : " + verdict[:120].replace("\n", " "))
+
+        board = lire_board(racine)
+        if board and all(t["statut"] == "done" for t in board):
+            return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -809,6 +1066,7 @@ async def iteration():
         portee = "evolution" if m_portee.group(1).lower().startswith("e") else "retouche"
         print(f"Portée déclarée dans le brief : {portee}")
     else:
+        notifier("Le brief ne déclare pas de PORTEE")
         rep = input(
             "\nLe brief ne déclare pas de PORTEE.\n"
             "'e' = evolution (le designer passe avant le dev), "
@@ -974,7 +1232,7 @@ async def iteration():
         texte_dev = dev_fichier.read_text(encoding="utf-8")
         print(f"\n[REPRISE] etapes/{label}/02-developpement.md réutilisé.")
         etat_final = extraire_fichiers(texte_dev)
-        for p in dossier.glob("06c-correction-tentative-*.md"):
+        for p in dossier.glob("06c-correction-*.md"):
             m = NUMERO_TENTATIVE.search(p.name)
             if m:
                 etat_final.update(extraire_fichiers(p.read_text(encoding="utf-8")))
@@ -1006,14 +1264,15 @@ async def iteration():
             print(f"\n[REPRISE] {deja} tentative(s) de cette itération déjà jouée(s) : carnet restauré.")
         # Les résumés prose des corrections 06c déjà jouées rejoignent le carnet :
         # à la relance, le testeur revoit ce que le dev a déjà tenté dans CETTE itération.
-        for p in sorted(dossier.glob("06c-correction-tentative-*.md")):
+        for p in sorted(dossier.glob("06c-correction-*.md")):
             resume = extrait_prose_dev(p.read_text(encoding="utf-8"))
             if resume:
                 historique_iter.append(f"Correction du développeur (résumé, {p.name}) :\n" + resume)
-        verdict = await cycle_tests(historique_iter, deja, dossier)
+        verdict = await cycle_tests_board(historique_iter, deja, dossier)
     if not verdict:
-        sys.exit(f"Itération {label} : tests non verts après {MAX_TENTATIVES_TESTS} tentatives. "
-                 f"Relance pour reprendre : python usine/run.py --iteration briefs/{chemin.name}")
+        sys.exit(f"Itération {label} : tests non verts après {MAX_TENTATIVES_TESTS} nouvelles tentatives. "
+                 f"Relance pour continuer (chaque relance repart avec {MAX_TENTATIVES_TESTS} essais frais) : "
+                 f"python usine/run.py --iteration briefs/{chemin.name}")
 
     # Gate finale de mise à jour : commit + push chaînés en UNE seule ligne
     # (chaque commande s'exécute dans un shell NEUF : un cd isolé ne persiste
@@ -1032,6 +1291,7 @@ async def iteration():
     print("     cd app && python3 -m http.server 8000   →  http://localhost:8000")
     print("     (ouvrir index.html en direct ne marche pas à cause de fetch(data.json) ;")
     print("      Ctrl-C pour arrêter le serveur, puis valide ici)")
+    notifier("GATE FINALE itération : commandes à exécuter")
     if input("\n'y' pour exécuter, autre chose pour ne rien exécuter : ").strip().lower() != "y":
         print("Rien n'a été exécuté : le code modifié est dans app/ (committe à la main si besoin).")
         return
@@ -1109,6 +1369,11 @@ async def main():
         "Découpe le travail en tâches pour les développeurs.",
         "05-plan-projet.md", "Plan projet", dossier=V1,
     )
+    # Le plan du chef de projet est transformé en board (source des tâches des devs)
+    taches_plan = taches_depuis_rapport(plan)
+    if taches_plan:
+        ecrire_board(V1, [{**t, "statut": "todo"} for t in taches_plan])
+        print(f"📋 Board créé depuis le plan : {len(taches_plan)} tâches dans {V1 / BOARD_FICHIER}")
 
     # --- ÉTAPE 6 : développement, puis boucle de tests ---------------------
     prompt_dev = (
@@ -1138,7 +1403,7 @@ async def main():
             # place les bugs d'origine déjà corrigés.
             etat_final = extraire_fichiers(contenu)
             corrections = []
-            for p in V1.glob("06c-correction-tentative-*.md"):
+            for p in V1.glob("06c-correction-*.md"):
                 m = NUMERO_TENTATIVE.search(p.name)
                 if m:
                     corrections.append((int(m.group(1)), p))
@@ -1174,7 +1439,7 @@ async def main():
     else:
         # Même mémoire de corrections pour la chaîne v1 : les résumés prose des
         # 06c déjà joués rejoignent le carnet restauré.
-        for p in sorted(V1.glob("06c-correction-tentative-*.md")):
+        for p in sorted(V1.glob("06c-correction-*.md")):
             resume = extrait_prose_dev(p.read_text(encoding="utf-8"))
             if resume:
                 historique.append(f"Correction du développeur (résumé, {p.name}) :\n" + resume)
@@ -1216,6 +1481,7 @@ async def main():
     print("=" * 60)
     for c in commandes:
         print("  $", c)
+    notifier("GATE FINALE : commandes à exécuter")
     if input("\n'y' pour exécuter, autre chose pour ne rien exécuter : ").strip().lower() != "y":
         print("Rien n'a été exécuté. Le plan est dans etapes/07-plan-deploiement.md")
         return

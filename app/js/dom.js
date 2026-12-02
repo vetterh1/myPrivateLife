@@ -1,3 +1,12 @@
-// dom.js — utilitaires DOM partagés.
-export const $ = (sel) => document.querySelector(sel);
-export const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+export const LABEL_ICON = { tl: 'i-tl', tc: 'i-tc' };
+
+export function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+export function iconSvg(id) {
+  return `<svg class="icon" aria-hidden="true"><use href="#${id}"/></svg>`;
+}

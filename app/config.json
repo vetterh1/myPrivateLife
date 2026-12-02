@@ -1,14 +1,16 @@
 {
-  "deploy": {
-    "provider": "github-pages",
-    "repo": "vetterh1/myPrivateLife",
-    "branch": "main",
-    "basePath": "/",
-    "customDomains": ["myprivatelife.eu", "mavieprivee.fr"]
-  },
   "site": {
     "title": "myPrivateLife",
     "defaultYear": 2026,
-    "labelDisplay": { "tl": "Toast L", "tc": "Toast C" }
+    "labelDisplay": {
+      "tl": "TL",
+      "j": "J",
+      "qui": "Qui",
+      "nui": "Nui",
+      "tc": "TC"
+    }
+  },
+  "deploy": {
+    "provider": "github-pages"
   }
 }
